@@ -1,0 +1,17 @@
+{
+  "liveServer.settings.ignoreFiles": [
+    ".vscode/**",
+    "**/backend/**",
+    "**/generated_projects/**",
+    "**/deploy_target/**",
+    "**/*.db",
+    "**/*.json",
+    "**/.venv/**",
+    "**/*.db-journal",
+    "**/*.db-wal",
+    "**/*.db-shm",
+    "**/__pycache__/**",
+    "**/.pytest_cache/**",
+    "**/venv/**"
+  ]
+}

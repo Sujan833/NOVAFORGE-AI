@@ -1,367 +1,406 @@
-﻿<!DOCTYPE html>
-<html lang="en">
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>NovaForge</title>
+    <title>NovaForge · AI Web Application Builder</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2l3 6H9z' fill='%238b5cf6'/%3E%3Ccircle cx='12' cy='12' r='8' stroke='%238b5cf6' stroke-width='2' fill='none'/%3E%3C/svg%3E">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
     <link rel="stylesheet" href="./style.css">
-    <link rel="icon" href="data:,">
-    <!-- Prism.js for syntax highlighting -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css" />
 </head>
 <body>
-    <div class="container">
-        <!-- Header Section -->
-        <header class="header">
-            <div class="navbar-flex">
-                <div class="logo">
-                    <!-- simple SVG logo -->
-                    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <path d="M12 2L15 8H9L12 2Z" fill="currentColor"/>
-                        <path d="M12 22L9 16H15L12 22Z" fill="currentColor"/>
-                        <circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="2"/>
-                    </svg>
-                    <h1>NovaForge</h1>
-                    <p class="tagline">AI-powered website builder</p>
+<div class="bg-glow" aria-hidden="true"></div>
+
+<!-- ================= TOP BAR ================= -->
+<header class="topbar">
+    <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 2L15 8H9L12 2Z" fill="currentColor"/><path d="M12 22L9 16H15L12 22Z" fill="currentColor"/><circle cx="12" cy="12" r="7.5" stroke="currentColor" stroke-width="2"/></svg>
+        </div>
+        <div class="brand-text">
+            <span class="brand-name">NovaForge</span>
+            <span class="brand-tag">AI web application builder</span>
+        </div>
+    </div>
+    <nav class="topnav" aria-label="Primary">
+        <a href="#" data-panel-link="home-panel">Home</a>
+        <a href="#" data-panel-link="generator-panel">Builder</a>
+        <a href="#" data-panel-link="prompt-panel">Ideas</a>
+        <a href="#" data-panel-link="metrics-panel">Metrics</a>
+        <a href="#" data-panel-link="help-panel">Docs</a>
+    </nav>
+    <div class="topbar-actions">
+        <button id="aiStatus" class="ai-status" type="button" title="Click to test the AI connection">AI: checking…</button>
+        <button id="apiKeyBtn" class="btn btn-key" type="button">🔑 <span>API Key</span></button>
+        <button id="themeToggle" class="icon-btn" type="button" aria-label="Toggle dark/light mode">🌙</button>
+    </div>
+</header>
+
+<div class="app-layout">
+    <!-- ================= SIDEBAR ================= -->
+    <aside class="sidebar" id="sidebar">
+        <button class="sidebar-toggle" id="sidebarToggle" type="button" aria-label="Collapse sidebar">◀</button>
+        <div class="sidebar-label">Workspace</div>
+        <button class="sidebar-button active" data-panel="home-panel"><span class="sb-icon">🏠</span><span class="sb-text">Home</span></button>
+        <button class="sidebar-button" data-panel="generator-panel"><span class="sb-icon">✨</span><span class="sb-text">Generate Project</span></button>
+        <button class="sidebar-button" data-panel="prompt-panel"><span class="sb-icon">💡</span><span class="sb-text">Ideas / Prompt Bot</span></button>
+        <button class="sidebar-button" data-panel="upload-panel"><span class="sb-icon">📁</span><span class="sb-text">Upload Project</span></button>
+        <div class="sidebar-label">Insights</div>
+        <button class="sidebar-button" data-panel="metrics-panel"><span class="sb-icon">📊</span><span class="sb-text">Metrics</span></button>
+        <button class="sidebar-button" data-panel="help-panel"><span class="sb-icon">❓</span><span class="sb-text">Help</span></button>
+        <div class="sidebar-footer">
+            <button class="sidebar-key" type="button" data-open-api-key><span class="sb-icon">🔑</span><span class="sb-text">Add Gemini / OpenRouter key</span></button>
+        </div>
+    </aside>
+
+    <main class="main-content">
+        <!-- ================= HOME ================= -->
+        <section id="home-panel" class="panel">
+            <section class="hero">
+                <div class="hero-content">
+                    <span class="eyebrow">⚡ Powered by Google Gemini & OpenRouter</span>
+                    <h1 class="hero-title">From idea to a <span class="gradient-text">deployed web app</span> in minutes.</h1>
+                    <p class="hero-subtitle">Describe what you need in plain English. NovaForge generates the frontend, a Flask backend with a database, validates everything, and deploys it to Render.</p>
+                    <div class="hero-cta">
+                        <a href="#" class="btn btn-primary btn-lg" data-panel-link="generator-panel">Start building →</a>
+                        <button type="button" class="btn btn-ghost btn-lg" data-open-api-key>🔑 Add API key</button>
+                    </div>
+                    <ul class="hero-bullets">
+                        <li>Full-stack: HTML/CSS/JS + Flask + SQLite</li>
+                        <li>Auth, uploads, admin, contact forms</li>
+                        <li>GitHub push & one-click Render deploy</li>
+                    </ul>
                 </div>
-                <nav class="nav">
-                    <a href="#" data-panel-link="home-panel">Home</a>
-                </nav>
-                <button id="themeToggle" class="theme-toggle-btn" aria-label="Toggle dark/light mode">🌙</button>
+                <div class="hero-visual" aria-hidden="true">
+                    <div class="window">
+                        <div class="window-bar"><span class="dot dot-red"></span><span class="dot dot-yellow"></span><span class="dot dot-green"></span><span class="window-title">novaforge — generate</span></div>
+                        <pre class="window-code"><span class="c-k">POST</span> /api/generate
+{
+  <span class="c-s">"projectName"</span>: <span class="c-v">"Bloom Bakery"</span>,
+  <span class="c-s">"projectType"</span>: <span class="c-v">"auto"</span>,
+  <span class="c-s">"features"</span>: [<span class="c-v">"Database"</span>, <span class="c-v">"Auth"</span>]
+}
+<span class="c-c">✔ prompt built       ✔ Gemini generated</span>
+<span class="c-c">✔ validation 100%    ✔ backend smoke-tested</span>
+<span class="c-c">✔ render.yaml ready  → deploy</span></pre>
+                    </div>
+                </div>
+            </section>
+
+            <section id="features" class="features">
+                <h2 class="section-title">Everything you need to ship</h2>
+                <div class="feature-grid">
+                    <div class="feature-card"><div class="feature-icon">🎨</div><h3>Beautiful UI</h3><p>Responsive, semantic layouts generated for your exact idea.</p></div>
+                    <div class="feature-card"><div class="feature-icon">🧱</div><h3>Full-stack code</h3><p>Frontend, Flask REST API and SQLite database generated together.</p></div>
+                    <div class="feature-card"><div class="feature-icon">🛡️</div><h3>Validated output</h3><p>Every build is scored, refined and smoke-tested before you see it.</p></div>
+                    <div class="feature-card"><div class="feature-icon">🤖</div><h3>Copilot edits</h3><p>Change anything with a sentence, or drop in your own images.</p></div>
+                    <div class="feature-card"><div class="feature-icon">🚀</div><h3>One-click deploy</h3><p>Push to GitHub and go live on Render with render.yaml included.</p></div>
+                    <div class="feature-card"><div class="feature-icon">📊</div><h3>Measured accuracy</h3><p>Track validation scores and functional accuracy over time.</p></div>
+                </div>
+            </section>
+
+            <section id="how-it-works" class="how-it-works">
+                <h2 class="section-title">How it works</h2>
+                <p class="section-intro">Creating a web app has never been easier.</p>
+                <div class="steps">
+                    <div class="step"><div class="step-number">1</div><h3>Describe</h3><p>Tell the AI what you want to build in plain English.</p></div>
+                    <div class="step"><div class="step-number">2</div><h3>Generate</h3><p>The pipeline builds, validates and refines the complete app.</p></div>
+                    <div class="step"><div class="step-number">3</div><h3>Refine</h3><p>Preview it live and adjust it with Copilot.</p></div>
+                    <div class="step"><div class="step-number">4</div><h3>Deploy</h3><p>Download, push to GitHub or deploy to Render.</p></div>
+                </div>
+            </section>
+
+            <section id="about" class="about card">
+                <h2>What is NovaForge?</h2>
+                <p>NovaForge is an intelligent web application builder for developers, entrepreneurs and students. It uses a multi-stage LLM pipeline to produce clean, production-ready code from simple English descriptions, whether you're prototyping an app, building a landing page or exploring new ideas.</p>
+                <p>Every project includes styled HTML/CSS, interactive JavaScript, a Python Flask backend and a database when needed. Iterate with the built-in AI Copilot, push to GitHub with a button and deploy automatically to Render.</p>
+            </section>
+        </section>
+
+        <!-- ================= GENERATOR ================= -->
+        <section id="generator-panel" class="panel hidden">
+            <div class="panel-head">
+                <div>
+                    <h2 class="panel-title">Generate your project</h2>
+                    <p class="panel-sub">Describe your business or idea. The AI architect analyses it, plans the site, builds it and reviews its own work.</p>
+                </div>
             </div>
-        </header>
 
-        <!-- Application layout with sidebar and panels -->
-        <div class="app-layout">
-            <aside class="sidebar" id="sidebar">
-                <div class="sidebar-toggle" id="sidebarToggle"></div>
-                <button class="sidebar-button active" data-panel="home-panel">🏠 Home</button>
-                <button class="sidebar-button" data-panel="generator-panel">✨ Generate Your Project</button>
-                <button class="sidebar-button" data-panel="prompt-panel">💡 Ideas / Prompt Bot</button>
-                <button class="sidebar-button" data-panel="upload-panel">📁 Upload Project</button>
-                <button class="sidebar-button" data-panel="help-panel">❓ Help</button>
-            </aside>
-            <div class="main-content">
-                <!-- Home panel containing original hero/features/how-it-works -->
-                <section id="home-panel" class="panel">
-                    <!-- Hero Section -->
-                    <section class="hero">
-                        <div class="hero-content">
-                            <h2 class="hero-title">NovaForge</h2>
-                            <p class="hero-subtitle">From idea to production-ready website in minutes. Just tell the AI what you need.</p>
-                            <ul class="hero-bullets">
-                                <li>Full-stack code: frontend, backend, database included</li>
-                                <li>Customizable features like auth, file upload, admin panels</li>
-                                <li>Export, push to GitHub and deploy with one click</li>
-                            </ul>
-                            <a href="#" class="cta-button" data-panel-link="generator-panel">Get Started -></a>
-                        </div>
-                        <div class="hero-image">
-                            <div class="code-preview">
-                                <div class="code-header">
-                                    <span class="dot dot-red"></span>
-                                    <span class="dot dot-yellow"></span>
-                                    <span class="dot dot-green"></span>
-                                </div>
-                                <div class="code-content">
-                                    <code>&lt;div class="website"&gt;</code><br>
-                                    <code>&nbsp;&nbsp;AI Generated Code</code><br>
-                                    <code>&lt;/div&gt;</code>
-                                </div>
-                            </div>
-                        </div>
-                    </section>
-
-                    <!-- About Section -->
-                    <section id="about" class="about">
-                        <h2 class="section-title">What is NovaForge?</h2>
-                        <p>NovaForge AI is an intelligent website generator built for developers, entrepreneurs, and students. It uses a multi-stage AI pipeline to produce clean, production-ready code from simple English descriptions. Whether you're prototyping an app, building a landing page, or exploring new ideas, NovaForge lets you move from concept to code quickly.</p>
-                        <p>Every project includes styled HTML/CSS, interactive JavaScript, an optional Python Flask backend, and database schemas when needed. You can iterate on your design using the built-in AI assistant, push to GitHub with a button, and deploy automatically to Render.</p>
-                    </section>
-
-                    <!-- Features Section -->
-                    <section id="features" class="features">
-                        <h2 class="section-title">Powerful Features</h2>
-                        <div class="feature-grid">
-                            <div class="feature-card">
-                                <div class="feature-icon">UI</div>
-                                <h3>Beautiful UI</h3>
-                                <p>Generates modern, responsive designs that work on all devices</p>
-                            </div>
-                            <div class="feature-card">
-                                <div class="feature-icon">FS</div>
-                                <h3>Full-Stack Code</h3>
-                                <p>Frontend + Backend + Database schemas all generated together</p>
-                            </div>
-                            <div class="feature-card">
-                                <div class="feature-icon">PR</div>
-                                <h3>Production Ready</h3>
-                                <p>Clean, documented code following best practices</p>
-                            </div>
-                            <div class="feature-card">
-                                <div class="feature-icon">IN</div>
-                                <h3>Iterative</h3>
-                                <p>Refine and improve your project with simple commands</p>
-                            </div>
-                        </div>
-                    </section>
-
-                    <!-- How It Works -->
-                    <section id="how-it-works" class="how-it-works">
-                        <p class="section-intro">Creating a website has never been easier. Follow the three simple steps below and watch NovaForge do the rest.</p>
-                        <h2 class="section-title">How It Works</h2>
-                        <div class="steps">
-                            <div class="step">
-                                <div class="step-number">1</div>
-                                <h3>Describe Your Project</h3>
-                                <p>Tell the AI what you want to build in plain English</p>
-                            </div>
-                            <div class="step-arrow">-></div>
-                            <div class="step">
-                                <div class="step-number">2</div>
-                                <h3>AI Generates Code</h3>
-                                <p>Multi-stage pipeline creates complete application</p>
-                            </div>
-                            <div class="step-arrow">-></div>
-                            <div class="step">
-                                <div class="step-number">3</div>
-                                <h3>Download &amp; Deploy</h3>
-                                <p>Get your code and deploy to any hosting platform</p>
-                            </div>
-                        </div>
-                    </section>
-                </section>
-
-                <!-- Generator Panel (initially hidden) -->
-                <section id="generator-panel" class="panel hidden">
-                    <h2 class="section-title">Generate Your Website</h2>
-                    <div class="generator-container codegen-split-panel">
-                        <!-- Input Panel -->
-                        <div class="input-panel">
-                    <!-- existing project loader -->
+            <div class="generator-container">
+                <!-- Input card -->
+                <div class="input-panel card">
                     <div class="form-group" id="existingProjectsGroup" style="display:none;">
-                        <label for="existingProjects">Load Previously Generated</label>
-                        <select id="existingProjects" class="input-field">
-                            <option value="">-- select project --</option>
-                        </select>
-                        <button id="loadProjectBtn" type="button" class="generate-button" style="margin-top:8px;">Load</button>
+                        <label for="existingProjects">Load a previous project</label>
+                        <div class="inline-field">
+                            <select id="existingProjects" class="input-field"><option value="">-- select project --</option></select>
+                            <button id="loadProjectBtn" type="button" class="btn btn-secondary">Load</button>
+                        </div>
                     </div>
                     <div class="form-group">
-                        <label for="projectName">Project Name</label>
+                        <label for="projectName">Project name</label>
                         <input type="text" id="projectName" placeholder="My Awesome Website" class="input-field">
                     </div>
                     <div class="form-group">
-                        <label for="description">Detailed Description</label>
-                        <textarea id="description" class="input-field textarea" rows="6" 
-                            placeholder="Describe your project in detail:
-- What features do you need?
-- What should it look like?
-- Any specific functionality?
-
-Example: Create an e-commerce store for handmade jewelry. Include product listings, shopping cart, checkout process, and an admin panel to manage inventory."></textarea>
+                        <label for="description">Detailed description</label>
+                        <textarea id="description" class="input-field textarea" rows="6" placeholder="Example: Create an e-commerce store for handmade jewelry. Include product listings, shopping cart, checkout and an admin panel to manage inventory."></textarea>
                     </div>
-                    <!-- project type with built-in scope options -->
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="projectType">Application type</label>
+                            <select id="projectType" class="input-field">
+                                <option value="auto" selected>✨ Auto-detect from description</option>
+                                <option value="restaurant">🍽️ Restaurant / Café / Bakery</option>
+                                <option value="ecommerce">🛍️ Online Store (E-commerce)</option>
+                                <option value="saas">🚀 SaaS / Startup</option>
+                                <option value="business">🏢 Business &amp; Services</option>
+                                <option value="portfolio">🎨 Portfolio / Personal</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="backendFramework">Backend framework</label>
+                            <select id="backendFramework" class="input-field"><option value="Flask" selected>Flask (Python)</option></select>
+                        </div>
+                    </div>
                     <div class="form-group">
-                        <label for="projectType">Project Type</label>
-                        <select id="projectType" class="input-field">
-                            <option value="static">Static Website</option>
-                            <option value="blog">Blog / Editorial Site</option>
-                            <option value="landing">Landing Page / Marketing Site</option>
-                            <option value="ads">Advertisement / Campaign Site</option>
-                            <option value="portfolio">Portfolio / Personal Site</option>
-                            <option value="apibased">API-Based Frontend App</option>
-                            <option value="fullstack">Full-Stack Web Application</option>
-                            <option value="ai">AI-Powered Application</option>
-                            <option value="business">Business / Productivity Tool</option>
-                            <option value="custom">Custom / Advanced Project</option>
+                        <label for="genMode">Generation mode</label>
+                        <select id="genMode" class="input-field">
+                            <option value="ai" selected>🧠 AI architect: analyse → plan → build → self-review (1–3 min)</option>
+                            <option value="studio">⚡ Instant studio build (offline, no AI)</option>
                         </select>
                     </div>
                     <div class="form-group">
-                        <label>Additional Features</label>
-                        <div class="tech-stack" id="featureOptions">
-                            <label class="checkbox-label"><input type="checkbox" id="optDatabase" value="Database"> Database</label>
-                            <label class="checkbox-label"><input type="checkbox" id="optAuth" value="Authentication"> Authentication</label>
-                            <label class="checkbox-label"><input type="checkbox" id="optAdmin" value="Admin Dashboard"> Admin Dashboard</label>
-                            <label class="checkbox-label"><input type="checkbox" id="optContact" value="Contact Form"> Contact Form</label>
-                            <label class="checkbox-label"><input type="checkbox" id="optUpload" value="File Upload"> File Upload</label>
+                        <label>Features</label>
+                        <div class="chip-group" id="featureOptions">
+                            <label class="chip"><input type="checkbox" id="optDatabase" value="Database"><span>🗄️ Database</span></label>
+                            <label class="chip"><input type="checkbox" id="optAuth" value="Authentication"><span>🔐 Authentication</span></label>
+                            <label class="chip"><input type="checkbox" id="optAdmin" value="Admin Dashboard"><span>📋 Admin Dashboard</span></label>
+                            <label class="chip"><input type="checkbox" id="optContact" value="Contact Form"><span>✉️ Contact Form</span></label>
+                            <label class="chip"><input type="checkbox" id="optUpload" value="File Upload"><span>📎 File Upload</span></label>
                         </div>
+                        <p class="hint">Orders, bookings, cart checkout and contact APIs are added automatically to match the site type. Tick extras you also want.</p>
                     </div>
-                    <button id="generateBtn" type="button" class="generate-button">
-                        <span class="button-text">✨ Generate Website</span>
-                        <span class="button-loader" style="display: none;">
-                            <span class="spinner"></span> Generating...
-                        </span>
-                    </button>
+                    <button id="generateBtn" type="button" class="btn btn-primary btn-block btn-lg">✨ Generate Website</button>
                 </div>
 
-                <!-- Output Panel -->
+                <!-- Output card -->
                 <div class="output-right-panel">
-                    <div id="outputPanel" class="output-panel">
+                    <div id="outputPanel" class="output-panel card">
                         <div class="output-header">
-                            <h3>Generated Code</h3>
+                            <h3>Generated project</h3>
                             <div class="output-header-actions">
-                                <button id="downloadBtn" class="download-button">Download Project</button>
-                                <button id="deployBtn" class="deploy-button">Deploy</button>
-                                <button id="pushGithubBtn" class="github-button">Push to GitHub</button>
-                                <button id="agentBtn" class="feature-button">🤖 Copilot</button>
+                                <button id="downloadBtn" class="btn btn-sm btn-secondary" type="button">⬇ Download</button>
+                                <button id="pushGithubBtn" class="btn btn-sm btn-secondary" type="button">🐙 Push to GitHub</button>
+                                <button id="deployBtn" class="btn btn-sm btn-accent" type="button">🚀 Deploy</button>
+                                <button id="agentBtn" class="btn btn-sm btn-primary" type="button">🤖 Copilot</button>
                             </div>
-                            <div id="deployStatus" class="deploy-status" aria-live="polite"></div>
                         </div>
-                        <div class="tabs">
+                        <div id="deployStatus" class="deploy-status" aria-live="polite"></div>
+                        <div id="aiBanner" class="ai-banner" hidden role="status" aria-live="polite"></div>
+                        <div id="archSummary" class="arch-summary" hidden></div>
+                        <div class="tabs" role="tablist">
+                            <button class="tab-button" data-tab="preview">👁 Preview</button>
                             <button class="tab-button active" data-tab="html">HTML</button>
                             <button class="tab-button" data-tab="css">CSS</button>
                             <button class="tab-button" data-tab="js">JavaScript</button>
                             <button class="tab-button" data-tab="backend">Backend</button>
-                            <button class="tab-button" data-tab="preview">Preview</button>
+                            <button class="tab-button" data-tab="validation">✔ Validation</button>
                         </div>
                         <div class="tab-content active" id="html-tab">
-                            <div class="code-toolbar">
-                                <span class="file-name">index.html</span>
-                                <button class="copy-button" data-target="html-code">Copy</button>
-                            </div>
-                            <pre><code id="html-code" class="language-html">// Your website code will appear here...</code></pre>
+                            <div class="code-toolbar"><span class="file-name">index.html</span><button class="copy-button" data-target="html-code">Copy</button></div>
+                            <pre><code id="html-code" class="language-html">&lt;!-- Your website code will appear here --&gt;</code></pre>
                         </div>
                         <div class="tab-content" id="css-tab">
-                            <div class="code-toolbar">
-                                <span class="file-name">style.css</span>
-                                <button class="copy-button" data-target="css-code">Copy</button>
-                            </div>
-                            <pre><code id="css-code" class="language-css">/* Your CSS will appear here... */</code></pre>
+                            <div class="code-toolbar"><span class="file-name">style.css</span><button class="copy-button" data-target="css-code">Copy</button></div>
+                            <pre><code id="css-code" class="language-css">/* Your CSS will appear here */</code></pre>
                         </div>
                         <div class="tab-content" id="js-tab">
-                            <div class="code-toolbar">
-                                <span class="file-name">app.js</span>
-                                <button class="copy-button" data-target="js-code">Copy</button>
-                            </div>
-                            <pre><code id="js-code" class="language-javascript">// Your JS will appear here...</code></pre>
+                            <div class="code-toolbar"><span class="file-name">app.js</span><button class="copy-button" data-target="js-code">Copy</button></div>
+                            <pre><code id="js-code" class="language-javascript">// Your JavaScript will appear here</code></pre>
                         </div>
                         <div class="tab-content" id="backend-tab">
-                            <div class="code-toolbar">
-                                <span class="file-name">server.py</span>
-                                <button class="copy-button" data-target="backend-code">Copy</button>
-                            </div>
-                            <pre><code id="backend-code" class="language-python"># Backend code will appear here...</code></pre>
+                            <div class="code-toolbar"><span class="file-name">server.py</span><button class="copy-button" data-target="backend-code">Copy</button></div>
+                            <pre><code id="backend-code" class="language-python"># Backend code will appear here</code></pre>
                         </div>
                         <div class="tab-content" id="preview-tab">
-                            <iframe id="preview-frame" class="preview-frame">Your website will appear here...</iframe>
+                            <div class="preview-toolbar">
+                                <div class="device-switch" role="group" aria-label="Preview size">
+                                    <button type="button" class="device-btn active" data-device="desktop" title="Desktop">🖥</button>
+                                    <button type="button" class="device-btn" data-device="tablet" title="Tablet">📱</button>
+                                    <button type="button" class="device-btn" data-device="mobile" title="Mobile">📲</button>
+                                </div>
+                                <span class="preview-note">Sandboxed live preview · API calls use a mock backend</span>
+                                <div class="preview-actions">
+                                    <button type="button" class="btn btn-sm btn-secondary" id="previewReloadBtn" title="Reload preview">⟳ Reload</button>
+                                    <button type="button" class="btn btn-sm btn-secondary" id="previewNewTabBtn" title="Open the preview in a new tab">↗ New tab</button>
+                                    <button type="button" class="btn btn-sm btn-primary" id="previewFullBtn" title="Full-screen preview (Esc to close)">⤢ Full screen</button>
+                                </div>
+                            </div>
+                            <div class="preview-stage">
+                                <iframe id="preview-frame" class="preview-frame" sandbox="allow-scripts allow-forms allow-modals" title="Live preview"></iframe>
+                            </div>
+                        </div>
+                        <div class="tab-content" id="validation-tab">
+                            <div id="validation-report" class="validation-report"><p class="muted">Validation results appear here after generation.</p></div>
+                        </div>
+                        <div class="empty-state" id="outputEmpty">
+                            <div class="empty-icon">✨</div>
+                            <h4>Your project will appear here</h4>
+                            <p>Fill in the brief and click <strong>Generate Website</strong>.</p>
                         </div>
                     </div>
                 </div>
             </div>
         </section>
 
-                <!-- Prompt / Ideas bot panel -->
-                <section id="prompt-panel" class="panel hidden">
-                    <h2 class="section-title">Ideas / Prompt Bot</h2>
-                    <div class="chat-panel">
-                        <div class="chat-header">
-                            <div class="bot-avatar">NF</div>
-                            <div class="chat-title">
-                                <div class="chat-name">NovaForge Assistant</div>
-                                <div class="chat-status">Online | local model</div>
-                            </div>
-                            <div class="chat-actions">
-                                <button id="botClearBtn" class="button-secondary">Clear</button>
-                            </div>
-                        </div>
-                        <div id="botMessages" class="bot-messages"></div>
-                        <div class="chat-suggestions" id="botSuggestions">
-                            <button class="suggestion-chip" data-suggestion="Create an e-commerce store for handmade jewelry.">E-commerce store</button>
-                            <button class="suggestion-chip" data-suggestion="Design a retail shop site for a local boutique.">Retail shop</button>
-                            <button class="suggestion-chip" data-suggestion="Give me startup ideas for a fitness app.">Startup ideas</button>
-                            <button class="suggestion-chip" data-suggestion="I want a clean portfolio website for a UX designer.">Portfolio</button>
-                        </div>
-                        <div class="bot-input-area">
-                            <label class="upload-chip">
-                                <input type="file" id="botImageInput" accept="image/*">
-                                <span>+ Image</span>
-                            </label>
-                            <input type="text" id="botInput" class="input-field" placeholder="Ask anything... or add an image">
-                            <button id="botSendBtn" class="generate-button">Send</button>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- Upload project panel -->
-                <section id="upload-panel" class="panel hidden">
-                    <h2 class="section-title">Upload Your Previous Project</h2>
-                    <p>Select a ZIP file generated by NovaForge and we will list its contents.</p>
-                    <input type="file" id="uploadInput" accept=".zip" class="input-field">
-                    <div id="uploadList" class="upload-list"></div>
-                </section>
-
-                <!-- Help panel -->
-                <section id="help-panel" class="panel hidden">
-                    <h2 class="section-title">Help &amp; Documentation</h2>
-                    <p>Use the sidebar to navigate between features. Generate projects, ask the idea bot for inspiration, upload previously generated projects for review, or deploy your code.</p>
-                    <p>For detailed instructions, see the README or visit the GitHub repo.</p>
-                </section>
-            </div> <!-- end main-content -->
-        </div> <!-- end app-layout -->
-
-        <!-- Footer -->
-        <footer class="footer">
-            <p>Built with AI | Learn More on <a href="#">GitHub</a></p>
-        </footer>
-    </div>
-
-    <!-- Agent Chat Modal -->
-    <div id="agentModal" class="modal hidden">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h3>Copilot</h3>
-                <button id="agentCloseBtn" class="modal-close">&times;</button>
+        <!-- ================= PROMPT BOT ================= -->
+        <section id="prompt-panel" class="panel hidden">
+            <div class="panel-head"><div><h2 class="panel-title">Ideas / Prompt Bot</h2><p class="panel-sub">Brainstorm an idea and turn it into a detailed prompt for the builder.</p></div></div>
+            <div class="chat-panel card">
+                <div class="chat-header">
+                    <div class="bot-avatar">NF</div>
+                    <div class="chat-title"><div class="chat-name">NovaForge Assistant</div><div class="chat-status">● Online · local model</div></div>
+                    <div class="chat-actions"><button id="botClearBtn" class="btn btn-sm btn-ghost" type="button">Clear</button></div>
+                </div>
+                <div id="botMessages" class="bot-messages"></div>
+                <div class="chat-suggestions" id="botSuggestions">
+                    <button class="suggestion-chip" data-suggestion="Create an e-commerce store for handmade jewelry.">🛍️ E-commerce store</button>
+                    <button class="suggestion-chip" data-suggestion="Design a retail shop site for a local boutique.">🏬 Retail shop</button>
+                    <button class="suggestion-chip" data-suggestion="Give me startup ideas for a fitness app.">💪 Startup ideas</button>
+                    <button class="suggestion-chip" data-suggestion="I want a clean portfolio website for a UX designer.">🎨 Portfolio</button>
+                </div>
+                <div class="bot-input-area">
+                    <label class="upload-chip" title="Add image"><input type="file" id="botImageInput" accept="image/*"><span>＋ Image</span></label>
+                    <input type="text" id="botInput" class="input-field" placeholder="Ask anything… or add an image">
+                    <button id="botSendBtn" class="btn btn-primary" type="button">Send</button>
+                </div>
             </div>
-            <div id="agentMessages" class="agent-messages"></div>
-            <div class="agent-input-area">
-                <label class="upload-chip agent-image-chip">
-                    <input type="file" id="agentImageInput" accept="image/*">
-                    <span>Choose Image</span>
+        </section>
+
+        <!-- ================= UPLOAD ================= -->
+        <section id="upload-panel" class="panel hidden">
+            <div class="panel-head"><div><h2 class="panel-title">Upload a previous project</h2><p class="panel-sub">Select a ZIP generated by NovaForge to list its contents.</p></div></div>
+            <div class="card">
+                <label class="dropzone">
+                    <input type="file" id="uploadInput" accept=".zip">
+                    <span class="dropzone-icon">📦</span>
+                    <span class="dropzone-title">Choose a .zip file</span>
+                    <span class="dropzone-sub">or drop it here</span>
                 </label>
-                <textarea id="agentInput" class="agent-textarea" placeholder="Describe modification or ask Copilot... (Press Enter to send)"></textarea>
-                <button id="agentSendBtn" class="agent-send-button">Send</button>
+                <div id="uploadList" class="upload-list"></div>
             </div>
+        </section>
+
+        <!-- ================= METRICS ================= -->
+        <section id="metrics-panel" class="panel hidden">
+            <div class="panel-head"><div><h2 class="panel-title">Generation metrics</h2><p class="panel-sub">Measured from every application generated on this server.</p></div></div>
+            <div class="card"><div id="metricsContent" class="validation-report"></div></div>
+        </section>
+
+        <!-- ================= HELP ================= -->
+        <section id="help-panel" class="panel hidden">
+            <div class="panel-head"><div><h2 class="panel-title">Help & documentation</h2><p class="panel-sub">Everything you need to get started.</p></div></div>
+            <div class="help-grid">
+                <div class="card"><h3>1 · Add your AI key</h3><p>Click <strong>🔑 API Key</strong> and paste a Google Gemini key (starts with <code>AIza</code>) or an OpenRouter key (starts with <code>sk-or-</code>). The key is tested and saved to <code>backend/.env</code> on this computer. Without a key, the offline template engine is used.</p></div>
+                <div class="card"><h3>2 · Generate</h3><p>Describe the app, choose type, stack and features. NovaForge builds a prompt, generates the page, validates it (required tags, empty sections, style/script blocks, fetch fallbacks, unsafe links), refines it until it passes and writes <code>index.html</code>, <code>style.css</code>, <code>app.js</code>, <code>server.py</code>, <code>requirements.txt</code> and <code>render.yaml</code>.</p></div>
+                <div class="card"><h3>3 · Refine</h3><p>Use the live preview (desktop, tablet and mobile sizes) and the Validation tab. Open <strong>🤖 Copilot</strong> to change anything with a sentence or insert your own images.</p></div>
+                <div class="card"><h3>4 · Ship</h3><p><strong>Download</strong> a zip, <strong>Push to GitHub</strong>, then <strong>Deploy</strong> to create a Render web service. Without credentials, Deploy prepares <code>backend/deploy_target</code>.</p></div>
+            </div>
+        </section>
+    </main>
+</div>
+
+<footer class="footer"><p>NovaForge · Automated Web Application Builder using LLMs</p></footer>
+
+<!-- ================= API KEY MODAL ================= -->
+<div id="apiKeyModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="apiKeyTitle">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3 id="apiKeyTitle">🔑 AI provider & API key</h3>
+            <button id="apiKeyCloseBtn" class="modal-close" type="button" aria-label="Close">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div id="apiKeyCurrent" class="key-current">Checking current configuration…</div>
+            <div class="form-group">
+                <label>Provider</label>
+                <div class="segmented" id="apiProvider">
+                    <label><input type="radio" name="apiProvider" value="auto" checked><span>Auto-detect</span></label>
+                    <label><input type="radio" name="apiProvider" value="gemini"><span>Google Gemini</span></label>
+                    <label><input type="radio" name="apiProvider" value="openrouter"><span>OpenRouter</span></label>
+                </div>
+            </div>
+            <div class="form-group">
+                <label for="apiKeyInput">API key</label>
+                <div class="inline-field">
+                    <input type="password" id="apiKeyInput" class="input-field mono" placeholder="AIza… or sk-or-…" autocomplete="off" spellcheck="false">
+                    <button type="button" id="apiKeyReveal" class="btn btn-secondary" aria-label="Show key">👁</button>
+                </div>
+                <p class="hint">Get a key: <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Google AI Studio</a> · <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">OpenRouter</a></p>
+            </div>
+            <div class="form-group">
+                <label for="apiModelInput">Model <span class="muted">(optional)</span></label>
+                <input type="text" id="apiModelInput" class="input-field mono" placeholder="Gemini: gemini-2.5-flash · OpenRouter: google/gemini-2.5-flash">
+            </div>
+            <label class="check-line"><input type="checkbox" id="apiRemember" checked> Remember on this computer (saved to backend/.env)</label>
+            <div id="apiKeyMessage" class="form-message"></div>
+        </div>
+        <div class="modal-footer">
+            <button id="apiKeyClearBtn" class="btn btn-ghost danger" type="button">Remove key</button>
+            <div class="spacer"></div>
+            <button id="apiKeyCancelBtn" class="btn btn-secondary" type="button">Cancel</button>
+            <button id="apiKeySaveBtn" class="btn btn-primary" type="button">Test & save</button>
         </div>
     </div>
+</div>
 
-    <!-- GitHub Details Modal -->
-    <div id="githubModal" class="modal hidden">
-        <div class="modal-content github-modal-content">
-            <div class="modal-header">
-                <h3>Push to GitHub</h3>
-                <button id="githubCloseBtn" class="modal-close">&times;</button>
-            </div>
-            <div class="github-form">
-                <div class="form-group">
-                    <label for="githubUsername">GitHub Username</label>
-                    <input type="text" id="githubUsername" class="input-field" placeholder="your-github-username" required>
-                </div>
-                <div class="form-group">
-                    <label for="githubRepoName">Repository Name</label>
-                    <input type="text" id="githubRepoName" class="input-field" placeholder="my-awesome-project" required>
-                </div>
-                <div class="form-group">
-                    <label for="githubToken">Personal Access Token</label>
-                    <input type="password" id="githubToken" class="input-field" placeholder="ghp_XXXXXXXXXXXXXXXXXXXXXXXXXXXXXX" required>
-                </div>
-                <div class="github-buttons">
-                    <button id="githubSubmitBtn" class="agent-send-button">Push to GitHub</button>
-                    <button id="githubCancelBtn" class="button-secondary">Cancel</button>
-                </div>
-                <div id="githubMessage" class="github-message"></div>
-            </div>
+<!-- ================= COPILOT MODAL ================= -->
+<div id="agentModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content modal-wide">
+        <div class="modal-header">
+            <h3>🤖 Copilot</h3>
+            <button id="agentCloseBtn" class="modal-close" type="button" aria-label="Close">&times;</button>
+        </div>
+        <div id="agentMessages" class="agent-messages"></div>
+        <div class="agent-input-area">
+            <label class="upload-chip agent-image-chip" title="Attach image"><input type="file" id="agentImageInput" accept="image/*"><span>🖼 Image</span></label>
+            <textarea id="agentInput" class="agent-textarea input-field" placeholder="Describe a change, e.g. “make the header sticky and add a pricing section” (Enter to send)"></textarea>
+            <button id="agentSendBtn" class="btn btn-primary" type="button">Send</button>
         </div>
     </div>
+</div>
 
-    <!-- Prism.js for code highlighting -->
-    <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/prism.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-html.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-css.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-javascript.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-python.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
-    <script src="./app.js"></script>
+<!-- ================= GITHUB MODAL ================= -->
+<div id="githubModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3>🐙 Push to GitHub</h3>
+            <button id="githubCloseBtn" class="modal-close" type="button" aria-label="Close">&times;</button>
+        </div>
+        <div class="modal-body github-form">
+            <div class="form-group"><label for="githubUsername">GitHub username</label><input type="text" id="githubUsername" class="input-field" placeholder="your-github-username" required></div>
+            <div class="form-group"><label for="githubRepoName">Repository name</label><input type="text" id="githubRepoName" class="input-field" placeholder="my-awesome-project" required></div>
+            <div class="form-group"><label for="githubToken">Personal access token</label><input type="password" id="githubToken" class="input-field mono" placeholder="ghp_…" required><p class="hint">Needs the <code>repo</code> scope. It is used once and never stored.</p></div>
+            <div id="githubMessage" class="github-message"></div>
+        </div>
+        <div class="modal-footer github-buttons">
+            <div class="spacer"></div>
+            <button id="githubCancelBtn" class="btn btn-secondary" type="button">Cancel</button>
+            <button id="githubSubmitBtn" class="btn btn-primary" type="button">Push to GitHub</button>
+        </div>
+    </div>
+</div>
+
+<div id="toastHost" class="toast-host" aria-live="polite"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/prism.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-markup.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-css.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-javascript.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-python.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+<script src="./app.js"></script>
 </body>
 </html>
-

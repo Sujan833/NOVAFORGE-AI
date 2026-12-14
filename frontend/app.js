@@ -1,4 +1,4 @@
-﻿let lastGeneratedProjectName = "";
+let lastGeneratedProjectName = "";
 
 // =====================
 // DOM ELEMENTS
@@ -118,66 +118,273 @@ document.addEventListener('DOMContentLoaded', () => {
   // =====================
   // BACKEND ENDPOINTS
   // =====================
-  const GENERATOR_API = "http://localhost:5000";
-  const PROJECT_BACKEND_API = "http://localhost:5001/api/data";
+  const GENERATOR_API = apiBaseUrl;
+  // Render API key entered in the UI is kept in memory only (never in localStorage).
+  // Kept for this browser tab only (sessionStorage), so a page reload doesn't lose it mid-deploy.
+  let sessionRenderKey = (() => { try { return sessionStorage.getItem('nova_renderKey'); } catch (e) { return null; } })();
 
-  function ensureDesignInsightsPanel() {
-    if (designInsightsPanel) return designInsightsPanel;
-    const tabs = outputPanel?.querySelector('.tabs');
-    if (!tabs) return null;
-
-    const tabButton = document.createElement('button');
-    tabButton.className = 'tab-button';
-    tabButton.dataset.tab = 'blueprint';
-    tabButton.textContent = 'Blueprint';
-    tabs.appendChild(tabButton);
-    tabButton.addEventListener('click', () => setActiveCodeTab('blueprint'));
-
-    const tab = document.createElement('div');
-    tab.className = 'tab-content';
-    tab.id = 'blueprint-tab';
-    tab.innerHTML = `
-      <div class="code-toolbar">
-        <span class="file-name">design-blueprint.json</span>
-        <button class="copy-button" data-target="blueprint-code">Copy</button>
-      </div>
-      <pre><code id="blueprint-code" class="language-json">{}</code></pre>
-    `;
-    outputPanel.appendChild(tab);
-
-    const copyBtn = tab.querySelector('.copy-button');
-    if (copyBtn) {
-      copyBtn.addEventListener('click', async () => {
-        const target = document.getElementById(copyBtn.dataset.target);
-        const text = target ? target.textContent : '';
-        if (!text) return;
-        try {
-          await navigator.clipboard.writeText(text);
-          notify('Blueprint copied', 'success');
-        } catch (err) {
-          notify('Could not copy blueprint', 'error');
+  // Adds the optional builder token (NOVAFORGE_API_TOKEN) to every builder API call.
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = async (input, init = {}) => {
+    const url = typeof input === 'string' ? input : (input && input.url) || '';
+    if (!url.startsWith(GENERATOR_API + '/api/')) return nativeFetch(input, init);
+    const withToken = () => {
+      const headers = new Headers(init.headers || {});
+      const tok = sessionStorage.getItem('nova_api_token');
+      if (tok) headers.set('X-API-Key', tok);
+      return nativeFetch(input, { ...init, headers });
+    };
+    let res = await withToken();
+    if (res.status === 401) {
+      const body = await res.clone().json().catch(() => ({}));
+      if (String(body.error || '').includes('X-API-Key')) {
+        const tok = prompt('This NovaForge server requires an access token (NOVAFORGE_API_TOKEN):');
+        if (tok) {
+          sessionStorage.setItem('nova_api_token', tok.trim());
+          res = await withToken();
         }
-      });
+      }
     }
+    return res;
+  };
 
-    designInsightsPanel = tab;
-    return tab;
+  function escapeHtml(v) {
+    return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   }
 
+  // Renders the validation report, metrics and functional checks (Validation tab).
   function updateGenerationInsights(code) {
-    const panel = ensureDesignInsightsPanel();
-    if (!panel) return;
-    const blueprintEl = document.getElementById('blueprint-code');
-    const payload = {
-      blueprint: code?.blueprint || null,
-      analysis: code?.analysis || null,
-      uiPlan: code?.uiPlan || null,
-      projectStructure: code?.projectStructure || []
-    };
-    if (blueprintEl) {
-      const text = JSON.stringify(payload, null, 2);
-      blueprintEl.textContent = text;
-      blueprintEl.innerHTML = Prism.highlight(text, Prism.languages.json || Prism.languages.javascript, 'json');
+    const el = document.getElementById('validation-report');
+    if (!el) return;
+    const v = code && code.validation;
+    if (!v) {
+      el.innerHTML = '<p class="muted">Validation results appear here after generation.</p>';
+      return;
+    }
+    const m = v.metrics || {};
+    const metric = (label, val) => `<div class="metric"><span class="metric-value">${val ?? '-'}${typeof val === 'number' ? '%' : ''}</span><span class="metric-label">${label}</span></div>`;
+    const checks = (v.checks || []).map(c => `<li class="${c.passed ? 'ok' : (c.critical ? 'fail' : 'warn')}">${c.passed ? '✔' : (c.critical ? '✖' : '!')} ${escapeHtml(c.name)}${c.detail ? ` <small>(${escapeHtml(c.detail)})</small>` : ''}</li>`).join('');
+    const f = code.functional || {};
+    const rt = (f.runtime && f.runtime.checks) || {};
+    const fchecks = Object.entries(rt).map(([k, c]) => `<li class="${c.ok ? 'ok' : 'fail'}">${c.ok ? '✔' : '✖'} ${escapeHtml(k.replace(/_/g, ' '))}</li>`).join('');
+    const api = (code.apiContract || []).map(l => `<li><code>${escapeHtml(l)}</code></li>`).join('');
+    el.innerHTML = `
+      <div class="metric-row">
+        ${metric('Validation score', m.validationScore)}
+        ${metric('HTML completeness', m.htmlCompleteness)}
+        ${metric('Section integrity', m.sectionIntegrity)}
+        ${metric('Component completeness', m.componentCompleteness)}
+      </div>
+      <p><strong>Engine:</strong> ${escapeHtml(code.engine || 'n/a')}${code.model ? ' (' + escapeHtml(code.model) + ')' : ''}
+         &middot; <strong>Refinement iterations:</strong> ${escapeHtml(code.iterations ?? '-')}
+         &middot; <strong>Functional check:</strong> ${f.ok === undefined ? 'n/a' : (f.ok ? '✔ passed' : '✖ failed')}</p>
+      ${code.warning ? `<p class="warn">${escapeHtml(code.warning)}</p>` : ''}
+      <div class="report-columns">
+        <div><h4>Validation checks</h4><ul class="check-list">${checks}</ul></div>
+        <div><h4>Backend / deployment checks</h4><ul class="check-list">${fchecks || '<li>n/a</li>'}
+          <li class="${f.structure && f.structure.ok ? 'ok' : 'fail'}">${f.structure && f.structure.ok ? '✔' : '✖'} project structure</li>
+          <li class="${f.deploy_config && f.deploy_config.ok ? 'ok' : 'fail'}">${f.deploy_config && f.deploy_config.ok ? '✔' : '✖'} render.yaml / requirements</li></ul>
+          ${api ? `<h4>Generated API</h4><ul class="api-list">${api}</ul>` : ''}</div>
+      </div>`;
+  }
+
+  function withReport(code, data) {
+    return Object.assign({}, code, {
+      validation: data.validation ?? code.validation,
+      functional: data.functional ?? code.functional,
+      engine: data.engine ?? code.engine,
+      model: data.model ?? code.model,
+      iterations: data.iterations ?? code.iterations,
+      apiContract: data.apiContract ?? code.apiContract,
+      summary: data.summary ?? code.summary,
+      siteType: data.siteType ?? code.siteType,
+      archetype: data.archetype ?? code.archetype,
+      warning: data.warning ?? null
+    });
+  }
+
+  // 3-bullet architectural summary from the AI architect
+  function renderArchSummary(code) {
+    const el = document.getElementById('archSummary');
+    if (!el) return;
+    const bullets = (code && code.summary) || [];
+    if (!bullets.length) { el.hidden = true; el.innerHTML = ''; return; }
+    const tag = [code.siteType, code.archetype].filter(Boolean).map(escapeHtml).join(' · ');
+    el.innerHTML = `<div class="arch-head"><strong>🧠 Architecture summary</strong>${tag ? `<span class="arch-tag">${tag}</span>` : ''}
+      <span class="arch-engine">${escapeHtml(code.engine || '')}${code.model ? ' · ' + escapeHtml(code.model) : ''}</span></div>
+      <ul>${bullets.map(b => `<li>${escapeHtml(b)}</li>`).join('')}</ul>`;
+    el.hidden = false;
+  }
+
+  // AI / server status badge
+  const aiStatusEl = document.getElementById('aiStatus');
+  async function refreshAiStatus(runTest = false) {
+    if (!aiStatusEl) return;
+    try {
+      if (runTest) {
+        aiStatusEl.textContent = 'AI: testing...';
+        const r = await fetch(`${GENERATOR_API}/api/test-ai`);
+        const d = await r.json();
+        aiStatusEl.textContent = d.ok ? `AI OK · ${d.model} · ${d.latencyMs} ms` : 'AI test failed';
+        aiStatusEl.className = 'ai-status ' + (d.ok ? 'ok' : 'fail');
+        aiStatusEl.title = d.ok ? '' : (d.error || '');
+        return;
+      }
+      const r = await fetch(`${GENERATOR_API}/api/health`);
+      const d = await r.json();
+      const providerName = d.provider === 'openrouter' ? 'OpenRouter' : 'Gemini';
+      aiStatusEl.textContent = d.aiConfigured ? `${providerName} ready` : 'No API key · templates';
+      aiStatusEl.className = 'ai-status ' + (d.aiConfigured ? 'ok' : 'warn');
+      aiStatusEl.title = `Storage: ${d.storage} | click to test the AI connection`;
+    } catch (e) {
+      aiStatusEl.textContent = 'Backend offline';
+      aiStatusEl.className = 'ai-status fail';
+      aiStatusEl.title = 'Start it with: python backend/app.py';
+    }
+  }
+  if (aiStatusEl) aiStatusEl.addEventListener('click', () => refreshAiStatus(true));
+  refreshAiStatus();
+
+  // =====================
+  // API KEY PANEL (Gemini or OpenRouter key pasted in the UI)
+  // =====================
+  const apiKeyModal = document.getElementById('apiKeyModal');
+  const apiKeyInput = document.getElementById('apiKeyInput');
+  const apiModelInput = document.getElementById('apiModelInput');
+  const apiKeyMessage = document.getElementById('apiKeyMessage');
+  const apiKeyCurrent = document.getElementById('apiKeyCurrent');
+  const apiKeySaveBtn = document.getElementById('apiKeySaveBtn');
+
+  function setKeyMessage(text, type = '') {
+    if (!apiKeyMessage) return;
+    apiKeyMessage.textContent = text;
+    apiKeyMessage.className = 'form-message ' + type;
+  }
+
+  async function loadKeySettings() {
+    try {
+      const d = await (await fetch(`${GENERATOR_API}/api/settings/ai`)).json();
+      const name = d.provider === 'openrouter' ? 'OpenRouter' : 'Google Gemini';
+      apiKeyCurrent.innerHTML = d.configured
+        ? `Active: <strong>${escapeHtml(name)}</strong> · model <code>${escapeHtml(d.model || '-')}</code> · key <code>${escapeHtml(d.maskedKey || '')}</code>`
+        : 'No AI key configured. Generation uses the offline template engine until you add one.';
+    } catch (e) {
+      apiKeyCurrent.textContent = 'Backend offline: start it with python backend/app.py';
+    }
+  }
+
+  function openApiKeyModal() {
+    if (!apiKeyModal) return;
+    apiKeyInput.value = '';
+    setKeyMessage('');
+    apiKeyModal.classList.remove('hidden');
+    loadKeySettings();
+    setTimeout(() => apiKeyInput.focus(), 50);
+  }
+  function closeApiKeyModal() { apiKeyModal && apiKeyModal.classList.add('hidden'); }
+
+  document.getElementById('apiKeyBtn')?.addEventListener('click', openApiKeyModal);
+  document.querySelectorAll('[data-open-api-key]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); openApiKeyModal(); }));
+  document.getElementById('apiKeyCloseBtn')?.addEventListener('click', closeApiKeyModal);
+  document.getElementById('apiKeyCancelBtn')?.addEventListener('click', closeApiKeyModal);
+  apiKeyModal?.addEventListener('click', e => { if (e.target === apiKeyModal) closeApiKeyModal(); });
+  document.getElementById('apiKeyReveal')?.addEventListener('click', () => {
+    apiKeyInput.type = apiKeyInput.type === 'password' ? 'text' : 'password';
+  });
+  apiKeyInput?.addEventListener('input', () => {
+    const v = apiKeyInput.value.trim();
+    const hint = v.startsWith('sk-or-') ? 'Looks like an OpenRouter key' : (v.startsWith('AIza') ? 'Looks like a Google Gemini key' : '');
+    setKeyMessage(hint, 'info');
+  });
+  apiKeyInput?.addEventListener('keydown', e => { if (e.key === 'Enter') apiKeySaveBtn.click(); });
+
+  apiKeySaveBtn?.addEventListener('click', async () => {
+    const apiKey = apiKeyInput.value.trim();
+    if (!apiKey) { setKeyMessage('Paste your API key first.', 'error'); return; }
+    const provider = (document.querySelector('input[name="apiProvider"]:checked') || {}).value || 'auto';
+    apiKeySaveBtn.disabled = true;
+    setKeyMessage('Testing the key with a small request…', 'info');
+    try {
+      const res = await fetch(`${GENERATOR_API}/api/settings/ai`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ apiKey, provider, model: apiModelInput.value.trim(), remember: document.getElementById('apiRemember').checked })
+      });
+      const d = await res.json();
+      if (!d.success) throw new Error(d.error || `HTTP ${res.status}`);
+      apiKeyInput.value = '';
+      setKeyMessage(`Connected to ${d.provider === 'openrouter' ? 'OpenRouter' : 'Gemini'} (${d.model}, ${d.latencyMs} ms)${d.saved ? ' and saved.' : '.'}`, 'success');
+      notify('AI key connected', 'success');
+      loadKeySettings();
+      refreshAiStatus();
+      setTimeout(closeApiKeyModal, 1200);
+    } catch (err) {
+      setKeyMessage(err.message, 'error');
+    } finally {
+      apiKeySaveBtn.disabled = false;
+    }
+  });
+
+  document.getElementById('apiKeyClearBtn')?.addEventListener('click', async () => {
+    if (!confirm('Remove the saved AI key from this computer?')) return;
+    try {
+      await fetch(`${GENERATOR_API}/api/settings/ai`, { method: 'DELETE' });
+      setKeyMessage('Key removed.', 'success');
+      loadKeySettings();
+      refreshAiStatus();
+    } catch (e) {
+      setKeyMessage('Could not remove key: ' + e.message, 'error');
+    }
+  });
+
+  // Escape closes any open modal
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    document.querySelectorAll('.modal:not(.hidden)').forEach(m => m.classList.add('hidden'));
+  });
+
+  // Preview device sizes
+  document.querySelectorAll('.device-btn').forEach(btn => btn.addEventListener('click', () => {
+    document.querySelectorAll('.device-btn').forEach(b => b.classList.toggle('active', b === btn));
+    const stage = document.querySelector('.preview-stage');
+    if (stage) stage.dataset.device = btn.dataset.device;
+  }));
+
+  // Copy buttons on code tabs
+  document.querySelectorAll('.copy-button').forEach(btn => btn.addEventListener('click', async () => {
+    const target = document.getElementById(btn.dataset.target);
+    if (!target || !target.textContent) return;
+    try {
+      await navigator.clipboard.writeText(target.textContent);
+      const old = btn.textContent;
+      btn.textContent = 'Copied ✓';
+      setTimeout(() => { btn.textContent = old; }, 1200);
+    } catch (e) {
+      notify('Could not copy', 'error');
+    }
+  }));
+
+  // Metrics panel (report chapter 7)
+  async function refreshMetrics() {
+    const el = document.getElementById('metricsContent');
+    if (!el) return;
+    el.textContent = 'Loading...';
+    try {
+      const d = await (await fetch(`${GENERATOR_API}/api/metrics`)).json();
+      const pct = v => (v === null || v === undefined) ? '-' : v + '%';
+      const engines = Object.entries(d.byEngine || {}).map(([k, b]) => `<tr><td>${escapeHtml(k)}</td><td>${b.generated}</td><td>${b.successful}</td><td>${pct(b.functionalAccuracy)}</td></tr>`).join('');
+      el.innerHTML = `
+        <div class="metric-row">
+          <div class="metric"><span class="metric-value">${pct(d.functionalAccuracy)}</span><span class="metric-label">Functional accuracy (${d.generations} apps)</span></div>
+          <div class="metric"><span class="metric-value">${pct(d.avgValidationScore)}</span><span class="metric-label">Avg validation score</span></div>
+          <div class="metric"><span class="metric-value">${pct(d.avgSectionIntegrity)}</span><span class="metric-label">Avg section integrity</span></div>
+          <div class="metric"><span class="metric-value">${pct(d.deployments && d.deployments.deploymentSuccessRate)}</span><span class="metric-label">Deployment success (${(d.deployments || {}).finished || 0} finished)</span></div>
+        </div>
+        <p>Average refinement iterations: ${d.avgIterations ?? '-'} &middot; Average generation time: ${d.avgDurationMs ? (d.avgDurationMs / 1000).toFixed(1) + ' s' : '-'}</p>
+        <table class="metrics-table"><thead><tr><th>Engine</th><th>Generated</th><th>Successful</th><th>Accuracy</th></tr></thead><tbody>${engines || '<tr><td colspan="4">No generations yet</td></tr>'}</tbody></table>
+        <p class="muted">Accuracy = successfully executed apps / generated apps &times; 100. An app counts as successful when its frontend is served, its backend API passes the smoke tests, its file structure is complete and its render.yaml is valid.</p>`;
+    } catch (e) {
+      el.textContent = 'Could not load metrics: ' + e.message;
     }
   }
 
@@ -220,6 +427,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function showPanel(id) {
     panels.forEach(p => p.classList.toggle('hidden', p.id !== id));
     sidebarButtons.forEach(b => b.classList.toggle('active', b.dataset.panel === id));
+    if (id === 'metrics-panel' && typeof refreshMetrics === 'function') refreshMetrics();
   }
 
   sidebarButtons.forEach(btn => {
@@ -273,23 +481,84 @@ function updatePreview(html, css = "", js = "") {
   try {
     previewFrame.setAttribute(
       "sandbox",
-      "allow-scripts allow-forms allow-modals allow-same-origin"
+      "allow-scripts allow-forms allow-modals"
     );
 
     const previewGuard = `
 <script>
 window.__IS_PREVIEW__ = true;
-const originalFetch = window.fetch;
-window.fetch = function(...args){
-  if(args[0] && args[0].includes("localhost:5001")){
-    return Promise.resolve({
-      ok:true,
-      json: async()=>[],
-      text: async()=> ""
-    });
+// The preview runs in an opaque-origin sandbox (no allow-same-origin), so it can
+// never read NovaForge's own storage. Give generated code working in-memory
+// storage and a mock of its backend API so it behaves like the real app.
+(function () {
+  function memStore() {
+    var d = {};
+    return {
+      getItem: function (k) { return Object.prototype.hasOwnProperty.call(d, k) ? d[k] : null; },
+      setItem: function (k, v) { d[k] = String(v); },
+      removeItem: function (k) { delete d[k]; },
+      clear: function () { d = {}; },
+      key: function (i) { return Object.keys(d)[i] || null; },
+      get length() { return Object.keys(d).length; }
+    };
   }
-  return originalFetch(...args);
-};
+  ['localStorage', 'sessionStorage'].forEach(function (name) {
+    try { window[name].length; } catch (e) {
+      try { Object.defineProperty(window, name, { value: memStore(), configurable: true }); } catch (e2) {}
+    }
+  });
+  // starts empty, like a fresh server database: sites seed it with their own catalogue on first load
+  var db = { items: [], nextId: 1, users: {}, messages: 0, orders: [] };
+  function reply(body, status) {
+    return Promise.resolve(new Response(JSON.stringify(body), { status: status || 200, headers: { 'Content-Type': 'application/json' } }));
+  }
+  var realFetch = window.fetch ? window.fetch.bind(window) : null;
+  window.fetch = function (input, init) {
+    var url = typeof input === 'string' ? input : (input && input.url) || '';
+    var m = url.match(/^(?:https?:\\/\\/(?:localhost|127\\.0\\.0\\.1)(?::\\d+)?)?\\/api\\/([^?#]*)/);
+    if (!m) return realFetch ? realFetch(input, init) : Promise.reject(new Error('fetch unavailable'));
+    var path = m[1].replace(/\\/$/, ''), method = ((init && init.method) || 'GET').toUpperCase(), body = {};
+    try { body = init && init.body && typeof init.body === 'string' ? JSON.parse(init.body) : {}; } catch (e) {}
+    var idm = path.match(/^items\\/(\\d+)$/);
+    if (path === 'health') return reply({ status: 'ok', preview: true });
+    if (path === 'items' && method === 'GET') return reply(db.items);
+    if (path === 'items' && method === 'POST') {
+      if (!body.title && !body.name) return reply({ error: 'title is required' }, 400);
+      var it = Object.assign({ description: '', category: '', price: 0, status: 'active' }, body, { id: db.nextId++, title: body.title || body.name, created_at: new Date().toISOString() });
+      db.items.unshift(it); return reply(it, 201);
+    }
+    if (idm) {
+      var id = +idm[1], idx = db.items.findIndex(function (x) { return x.id === id; });
+      if (idx < 0) return reply({ error: 'Item not found' }, 404);
+      if (method === 'DELETE') { db.items.splice(idx, 1); return reply({ success: true }); }
+      if (method === 'PUT' || method === 'PATCH') { Object.assign(db.items[idx], body, { id: id }); return reply(db.items[idx]); }
+      return reply(db.items[idx]);
+    }
+    if (path === 'auth/signup' || path === 'auth/login') {
+      var email = String(body.email || '').toLowerCase();
+      if (!email) return reply({ error: 'email required' }, 400);
+      db.users[email] = db.users[email] || { id: Object.keys(db.users).length + 1, name: body.name || email.split('@')[0], email: email, role: 'user' };
+      return reply({ token: 'preview-token', user: db.users[email] }, path === 'auth/signup' ? 201 : 200);
+    }
+    if (path === 'auth/me') { var u = Object.values(db.users)[0]; return u ? reply({ user: u }) : reply({ error: 'Not authenticated' }, 401); }
+    if (path === 'auth/logout') return reply({ success: true });
+    if (path === 'contact') { db.messages++; return reply({ success: true, message: 'Thanks! (preview)' }, 201); }
+    if (path === 'orders' && method === 'GET') return reply(db.orders);
+    if (path === 'orders' && method === 'POST') {
+      if (!body.name || !body.email) return reply({ error: 'name and email are required' }, 400);
+      var items = Array.isArray(body.items) ? body.items : [];
+      var total = items.length ? items.reduce(function (t, i) { return t + (+i.price || 0) * (+i.qty || 1); }, 0) : (+body.total || 0);
+      var kind = body.kind || 'order';
+      var order = Object.assign({}, body, { id: db.orders.length + 1, kind: kind, total: total, status: 'new', created_at: new Date().toISOString() });
+      db.orders.unshift(order);
+      var label = { order: 'Order placed', reservation: 'Table reserved', booking: 'Booking confirmed', quote: 'Quote requested', signup: 'You are in' }[kind] || 'Received';
+      return reply({ success: true, message: label + ' (#' + order.id + ', preview)', order: order }, 201);
+    }
+    if (path === 'upload') return reply({ success: true, filename: 'preview-file', url: '#' }, 201);
+    if (path === 'admin/stats') return reply({ items: db.items.length, users: Object.keys(db.users).length, messages: db.messages, orders: db.orders.length });
+    return reply({ error: 'Not available in preview' }, 404);
+  };
+})();
 
 // helper to detect absolute/external URLs
 const urlPattern = /^(https?:\\/\\/)?([\\w.-]+)\\.([a-z]{2,})/i;
@@ -299,23 +568,91 @@ function isExternalUrl(url) {
   return urlPattern.test(trimmed);
 }
 
-// intercept link clicks and block all navigation (to avoid loading NovaForge UI in preview)
-document.addEventListener('click', e => {
-  const link = e.target && e.target.closest ? e.target.closest('a') : null;
+// Keep every click inside the preview. The preview is an srcdoc iframe, so its base URL is the
+// NovaForge page: a plain "#section" link would navigate the frame to NovaForge itself. In-page
+// anchors are scrolled manually instead, and links to other pages are blocked with a short notice.
+try {
+  var __nfSIV = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = function (arg) {
+    try {
+      // inside a scrollable box (carousel, cart list, chat)? keep the native behaviour
+      for (var p = this.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
+        var cs = getComputedStyle(p);
+        if (/(auto|scroll)/.test(cs.overflowY + cs.overflowX) && (p.scrollHeight > p.clientHeight || p.scrollWidth > p.clientWidth)) {
+          return __nfSIV.apply(this, arguments);
+        }
+      }
+      var top = this.getBoundingClientRect().top + window.pageYOffset;
+      var header = document.querySelector('header');
+      var off = header && /fixed|sticky/.test(getComputedStyle(header).position) ? header.offsetHeight : 0;
+      var smooth = arg && typeof arg === 'object' && arg.behavior === 'smooth';
+      window.scrollTo({ top: Math.max(0, top - off), behavior: smooth ? 'smooth' : 'auto' });
+    } catch (e) { return __nfSIV.apply(this, arguments); }
+  };
+} catch (e) {}
+try {
+  // focusing a field must not scroll the NovaForge page around the preview
+  var __nfFocus = HTMLElement.prototype.focus;
+  HTMLElement.prototype.focus = function (opts) {
+    var o = Object.assign({}, opts || {}, { preventScroll: true });
+    var r = __nfFocus.call(this, o);
+    if (!(opts && opts.preventScroll)) {
+      var rect = this.getBoundingClientRect();
+      if (rect.top < 0 || rect.bottom > window.innerHeight) {
+        window.scrollTo({ top: Math.max(0, rect.top + window.pageYOffset - window.innerHeight / 3) });
+      }
+    }
+    return r;
+  };
+} catch (e) {}
+function __nfNotice(msg) {
+  try {
+    var n = document.getElementById('__nf_notice');
+    if (!n) {
+      n = document.createElement('div'); n.id = '__nf_notice';
+      n.style.cssText = 'position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:2147483647;background:#111;color:#fff;padding:10px 16px;border-radius:10px;font:14px/1.4 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.3);max-width:90vw;transition:opacity .3s';
+      document.body.appendChild(n);
+    }
+    n.textContent = msg; n.style.opacity = '1';
+    clearTimeout(n.__t); n.__t = setTimeout(function () { n.style.opacity = '0'; }, 2600);
+  } catch (e) {}
+}
+function __nfScrollTo(hash) {
+  var id = decodeURIComponent((hash || '').replace(/^#/, ''));
+  if (!id || id === 'top' || id === 'home' || id === 'hero') {
+    var first = id ? document.getElementById(id) : null;
+    window.scrollTo({ top: first ? first.getBoundingClientRect().top + window.pageYOffset : 0, behavior: 'smooth' });
+    return;
+  }
+  var el = document.getElementById(id) || document.querySelector('[name="' + id.replace(/"/g, '') + '"]');
+  if (!el) return;
+  // scroll only this document (scrollIntoView would also scroll the NovaForge page around the preview)
+  var header = document.querySelector('header');
+  var offset = header && /fixed|sticky/.test(getComputedStyle(header).position) ? header.offsetHeight : 0;
+  window.scrollTo({ top: el.getBoundingClientRect().top + window.pageYOffset - offset, behavior: 'smooth' });
+}
+document.addEventListener('click', function (e) {
+  var link = e.target && e.target.closest ? e.target.closest('a[href]') : null;
   if (!link) return;
-  const href = link.getAttribute('href') || '';
-  // allow in-page anchors (hash links)
-  if (!href || href.startsWith('#') || href.startsWith('javascript:')) return;
-  e.preventDefault();
-  e.stopImmediatePropagation();
-  alert('Navigation blocked in preview mode. This link would navigate to: ' + href + '\\n\\nUse the generator to create full multi-page sites or implement client-side routing for SPAs.');
+  var href = (link.getAttribute('href') || '').trim();
+  if (!href || href.indexOf('javascript:') === 0) return;
+  if (/^(mailto:|tel:|sms:)/i.test(href)) { e.preventDefault(); __nfNotice('Opens ' + href.split(':')[0] + ' on the live site: ' + href.replace(/^[a-z]+:/i, '')); return; }
+  e.preventDefault();  // never let the srcdoc frame navigate (it would load NovaForge itself)
+  if (href.charAt(0) === '#') {
+    // the site's own handler (if any) still runs; we just make sure the scroll happens inside the preview
+    setTimeout(function () { __nfScrollTo(href); }, 0);
+    return;
+  }
+  var hashOnly = href.match(/^(?:\\.?\\/)?(?:index\\.html)?(#.*)$/i);
+  if (hashOnly) { setTimeout(function () { __nfScrollTo(hashOnly[1]); }, 0); return; }
+  if (href === '/' || /^(?:\\.\\/)?index\\.html$/i.test(href)) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  __nfNotice('External link (opens on the live site): ' + href);
 }, true);
 
 // block all form submissions
 document.addEventListener('submit', e => {
+  // let the page's own JS handle the form; just stop the browser from navigating away
   e.preventDefault();
-  e.stopImmediatePropagation();
-  console.warn('Blocked preview form submission');
 }, true);
 
 // block window.open and location navigation entirely
@@ -333,11 +670,7 @@ window.location.replace = function(url) {
   console.warn('Blocked preview location.replace to', url);
 };
 
-// override top/parent references so they point to the iframe itself
-Object.defineProperty(window, 'top', { get: () => window });
-Object.defineProperty(window, 'parent', { get: () => window });
 </script>
-<base href="about:blank" target="_self">
 `;
 
     const lower = html.trim().toLowerCase();
@@ -365,11 +698,11 @@ Object.defineProperty(window, 'parent', { get: () => window });
       }
 
       if (css) {
-        finalDoc = finalDoc.replace(/<link[^>]+href="styles\/main\.css"[^>]*>/i, `<style>${css}</style>`);
-        finalDoc = finalDoc.replace(/<link[^>]+href="style\.css"[^>]*>/i, `<style>${css}</style>`);
+        finalDoc = finalDoc.replace(/<link[^>]+href="styles\/main\.css"[^>]*>/i, () => `<style>${css}</style>`);
+        finalDoc = finalDoc.replace(/<link[^>]+href="style\.css"[^>]*>/i, () => `<style>${css}</style>`);
       }
       if (js) {
-        finalDoc = finalDoc.replace(/<script[^>]+src="app\.js"[^>]*><\/script>/i, `<script>${js}</script>`);
+        finalDoc = finalDoc.replace(/<script[^>]+src="app\.js"[^>]*><\/script>/i, () => `<script>${js}</script>`);
       }
 
     } else {
@@ -431,7 +764,8 @@ ${html}
       }
     }
 
-    previewFrame.srcdoc = sanitizePreviewHtml(finalDoc);
+    window.__nfPreviewDoc = sanitizePreviewHtml(finalDoc);
+    previewFrame.srcdoc = window.__nfPreviewDoc;
 
   } catch (err) {
     console.error("Preview engine crashed:", err);
@@ -446,28 +780,9 @@ ${html}
   // FEATURE CONSTRAINTS
   // =====================
   function updateFeatureConstraints() {
-    const pt = projectTypeSelect.value;
-    const noBackendTypes = ['static', 'portfolio', 'blog', 'landing', 'ads'];
-    const backendDisabled = noBackendTypes.includes(pt);
-
-    if (backendDisabled) {
-      [optDatabase, optAuth, optAdmin, optContact, optUpload].forEach(cb => {
-        cb.checked = false;
-        cb.disabled = true;
-      });
-    } else {
-      [optDatabase, optAuth, optAdmin, optContact, optUpload].forEach(cb => cb.disabled = false);
-    }
-
-    // if any backend feature is checked and type isn't fullstack, switch to fullstack
-    if (!backendDisabled && (optDatabase.checked || optAuth.checked || optAdmin.checked || optContact.checked || optUpload.checked) && pt !== 'fullstack') {
-      projectTypeSelect.value = 'fullstack';
-    }
+    // Every site type now gets a backend (orders, bookings, contact), so all features stay available.
+    [optDatabase, optAuth, optAdmin, optContact, optUpload].forEach(cb => { if (cb) cb.disabled = false; });
   }
-
-  [projectTypeSelect, optDatabase, optAuth, optAdmin, optContact, optUpload].forEach(cb => {
-    if (cb) cb.addEventListener('change', updateFeatureConstraints);
-  });
 
   // run once to set initial state
   updateFeatureConstraints();
@@ -481,7 +796,11 @@ ${html}
     if (mode === "feature") {
       agentBtn.textContent = lock ? "🤖 Updating..." : "🤖 Copilot";
     } else {
-      generateBtn.textContent = lock ? "⚙️ Generating..." : "✨ Generate Website";
+      generateBtn.textContent = lock ? "⏳ Analysing, building & self-reviewing…" : "✨ Generate Website";
+      if (outputPanel) outputPanel.classList.toggle('is-loading', lock);
+      const empty = document.getElementById('outputEmpty');
+      if (empty && lock) empty.querySelector('h4').textContent = 'Building your project…';
+      if (empty && !lock) empty.querySelector('h4').textContent = 'Your project will appear here';
     }
   }
 
@@ -499,7 +818,13 @@ ${html}
       analysis: newCode.analysis ?? lastStableCode.analysis,
       uiPlan: newCode.uiPlan ?? lastStableCode.uiPlan,
       projectStructure: newCode.projectStructure ?? lastStableCode.projectStructure,
-      files: newCode.files ?? lastStableCode.files
+      files: newCode.files ?? lastStableCode.files,
+      validation: newCode.validation ?? lastStableCode.validation,
+      functional: lastStableCode.functional,
+      engine: lastStableCode.engine,
+      model: lastStableCode.model,
+      iterations: lastStableCode.iterations,
+      apiContract: lastStableCode.apiContract
     };
   }
 
@@ -512,8 +837,8 @@ ${html}
     const description = descriptionTextarea.value;
     // collect features
     const features = [];
-    if (projectTypeSelect.value === 'static') features.push('Static Site');
-    if (projectTypeSelect.value === 'fullstack') features.push('Full-Stack App');
+    const mode = (document.getElementById('genMode') || {}).value || 'ai';
+    const backendFramework = (document.getElementById('backendFramework') || {}).value || 'Flask';
     [optDatabase, optAuth, optAdmin, optContact, optUpload].forEach(cb => {
       if (cb && cb.checked) features.push(cb.value);
     });
@@ -524,19 +849,88 @@ ${html}
     }
 
     lockUI(true, "generate");
-
+    setAiBanner(null);
     try {
-      const res = await fetch(`${GENERATOR_API}/api/generate`, {
+      // Builds run as server-side jobs: a page reload (e.g. Live Server auto-reload) can't lose them.
+      const res = await fetch(`${GENERATOR_API}/api/generate/start`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ projectName, projectType, description, features })
+        body: JSON.stringify({ projectName, projectType, description, features, backendFramework, mode })
       });
+      const start = await res.json();
+      if (!start.success) throw new Error(start.error || `HTTP ${res.status}`);
+      sessionStorage.setItem('nova_activeJob', JSON.stringify({ id: start.jobId, name: projectName, at: Date.now() }));
+      await followJob(start.jobId);
+    } catch (err) {
+      console.error(err);
+      notify("Generation failed: " + err.message, "error");
+      lockUI(false, "generate");
+    }
+  }
 
-      const data = await res.json();
-      if (!data.success) throw new Error(data.error);
+  // Poll a generation job until it finishes; shows live progress from the pipeline log.
+  async function followJob(jobId) {
+    lockUI(true, "generate");
+    const status = document.getElementById('outputEmpty');
+    let failures = 0;
+    try {
+      while (true) {
+        let data;
+        try {
+          const r = await fetch(`${GENERATOR_API}/api/generate/jobs/${jobId}`);
+          data = await r.json();
+          failures = 0;
+        } catch (e) {
+          if (++failures > 20) throw new Error('Lost contact with the NovaForge server.');
+          await new Promise(r => setTimeout(r, 3000));
+          continue;
+        }
+        if (data.status === 'missing') throw new Error(data.error);
+        const last = (data.log || []).slice(-1)[0] || 'Starting…';
+        const mins = Math.floor((data.elapsed || 0) / 60), secs = (data.elapsed || 0) % 60;
+        if (status) {
+          const h = status.querySelector('h4'), p = status.querySelector('p');
+          if (h) h.textContent = `Building your project… ${mins}:${String(secs).padStart(2, '0')}`;
+          if (p) p.textContent = last;
+        }
+        generateBtn.textContent = `⏳ ${last.length > 48 ? last.slice(0, 48) + '…' : last}`;
+        if (data.status === 'done') { showGenerationResult(data.result); break; }
+        if (data.status === 'error') {
+          if (data.aiStatus) setAiBanner(Object.assign({ ok: false }, data.aiStatus));
+          throw new Error(data.error || 'Generation failed');
+        }
+        await new Promise(r => setTimeout(r, 2500));
+      }
+    } catch (err) {
+      console.error(err);
+      notify("Generation failed: " + err.message, "error");
+    } finally {
+      sessionStorage.removeItem('nova_activeJob');
+      lockUI(false, "generate");
+    }
+  }
 
-      lastStableCode = data.code;
-      lastGeneratedProjectName = projectName;
+  // Clear statement of who built the site; AI failures (rate limit, quota, key, timeout) are never silent.
+  function setAiBanner(st) {
+    const el = document.getElementById('aiBanner');
+    if (!el) return;
+    if (!st) { el.hidden = true; el.innerHTML = ''; return; }
+    el.className = 'ai-banner ' + (st.ok ? 'ok' : (st.kind === 'restored' ? 'info' : 'bad'));
+    el.innerHTML = `<strong>${st.ok ? '✅' : (st.kind === 'restored' ? 'ℹ️' : '⚠️')} ${escapeHtml(st.title || '')}</strong>
+      <span>${escapeHtml(st.message || '')}${st.fallback ? ' <b>' + escapeHtml(st.fallback) + '</b>' : ''}</span>
+      ${st.raw ? `<details><summary>Provider error</summary><code>${escapeHtml(st.raw)}</code></details>` : ''}`;
+    el.hidden = false;
+    outputPanel.style.display = "flex";
+  }
+
+  function showGenerationResult(data) {
+    setTimeout(() => window.nfShowPushedRepo && window.nfShowPushedRepo(lastGeneratedProjectName), 0);
+    if (!data || !data.success) throw new Error((data && data.error) || 'Generation failed');
+    const projectName = data.displayName || data.projectName;
+    {
+      lastStableCode = withReport(data.code, data);
+      lastStableCode.aiStatus = data.aiStatus;
+      lastGeneratedProjectName = data.projectName || projectName;
 
       // Switch agent chat history for new project
       switchAgentHistory();
@@ -545,30 +939,31 @@ ${html}
       try {
         localStorage.setItem('nova_lastProject', JSON.stringify({
           name: lastGeneratedProjectName,
-          code: lastStableCode
+          code: lastStableCode,
+          savedAt: Date.now()
         }));
       } catch (e) {
         console.warn('could not save project', e);
       }
 
-      updateCodePanels(data.code);
-      updateGenerationInsights(data.code);
-      updatePreview(data.code.html, data.code.css, data.code.js);
+      updateCodePanels(lastStableCode);
+      updateGenerationInsights(lastStableCode);
+      renderArchSummary(lastStableCode);
+      setAiBanner(data.aiStatus || null);
+      updatePreview(lastStableCode.html, lastStableCode.css, lastStableCode.js);
 
       // show generator output and preview tab by default
       showPanel('generator-panel');
       setActiveCodeTab('preview');
 
-      outputPanel.style.display = "block";
-      notify("Website generated successfully", "success");
-      // new project created, refresh dropdown
+      outputPanel.style.display = "flex";
+      const score = data.validation && data.validation.metrics ? ` (validation ${data.validation.metrics.validationScore}%)` : '';
+      if (data.aiStatus && !data.aiStatus.ok) {
+        notify(`${data.aiStatus.title}: the offline studio engine built this site${score}`, "error");
+      } else {
+        notify(`Website generated with ${data.engine}${score}`, "success");
+      }
       refreshProjectList();
-
-    } catch (err) {
-      console.error(err);
-      notify("Generation failed", "error");
-    } finally {
-      lockUI(false, "generate");
     }
   }
 
@@ -580,6 +975,15 @@ ${html}
   // restore last project from localStorage when page loads
   (function restoreLastProject() {
     try {
+      const active = JSON.parse(sessionStorage.getItem('nova_activeJob') || 'null');
+      if (active && active.id && Date.now() - (active.at || 0) < 20 * 60 * 1000) {
+        // The page was reloaded while a build was running: pick it up again instead of showing an old project.
+        showPanel('generator-panel');
+        outputPanel.style.display = "flex";
+        notify('Reconnected to the build that was running', 'info');
+        followJob(active.id);
+        return;
+      }
       const saved = localStorage.getItem('nova_lastProject');
       if (saved) {
         const obj = JSON.parse(saved);
@@ -592,10 +996,22 @@ ${html}
           // show generator output and preview tab when restoring
           showPanel('generator-panel');
           setActiveCodeTab('preview');
-          outputPanel.style.display = "block";
+          outputPanel.style.display = "flex";
           // Switch agent chat history for restored project
           switchAgentHistory();
-          notify('Restored previous project', 'success');
+          renderArchSummary(lastStableCode);
+          if (window.nfShowPushedRepo) window.nfShowPushedRepo(lastGeneratedProjectName);
+          // Sync the saved GitHub repo / Render deploy for this project from the server (quietly).
+          if (obj.name) fetch(`${GENERATOR_API}/api/projects/${encodeURIComponent(obj.name)}`).then(r => r.json()).then(d => {
+            if (!d || !d.success || obj.name !== lastGeneratedProjectName) return;
+            if (d.github && window.nfSavePushedRepo) window.nfSavePushedRepo(obj.name, d.github, true);
+            if (d.deploy && window.nfSaveDeploy) window.nfSaveDeploy(obj.name, d.deploy, true);
+            if (window.nfShowPushedRepo) window.nfShowPushedRepo(obj.name);
+          }).catch(() => {});
+          const when = obj.savedAt ? new Date(obj.savedAt).toLocaleString() : 'an earlier session';
+          setAiBanner({ ok: false, kind: 'restored', title: `Showing your last saved project "${obj.name || 'project'}"`,
+            message: `This was restored from ${when}. It is not a new build; click Generate Website to build again.` });
+          notify('Restored previous project', 'info');
         }
       }
     } catch (e) {
@@ -635,16 +1051,24 @@ ${html}
         const res = await fetch(`${GENERATOR_API}/api/projects/${encodeURIComponent(name)}`);
         const data = await res.json();
         if (!data.success || !data.code) throw new Error(data.error || 'no code');
-        lastStableCode = data.code;
-        lastGeneratedProjectName = name;
-        updateCodePanels(data.code);
-        updateGenerationInsights(data.code);
-        updatePreview(data.code.html, data.code.css, data.code.js);
-        outputPanel.style.display = 'block';
+        lastStableCode = withReport(data.code, data);
+        lastGeneratedProjectName = data.projectName || name;
+        updateCodePanels(lastStableCode);
+        updateGenerationInsights(lastStableCode);
+        updatePreview(lastStableCode.html, lastStableCode.css, lastStableCode.js);
+        outputPanel.style.display = 'flex';
         // store locally too
-        localStorage.setItem('nova_lastProject', JSON.stringify({name, code: data.code}));
+        localStorage.setItem('nova_lastProject', JSON.stringify({name, code: data.code, savedAt: Date.now()}));
         // Switch agent chat history for loaded project
         switchAgentHistory();
+        const st = data.aiStatus || (data.engine === 'template' || data.engine === 'studio'
+          ? { ok: false, kind: 'restored', title: `"${name}" was built by the offline engine`, message: 'It is not AI-designed. Generate again for an AI-designed site.' }
+          : (data.engine ? { ok: true, title: `"${name}" was designed by ${data.engine}${data.model ? ' (' + data.model + ')' : ''}`, message: 'Loaded from your saved projects.' } : null));
+        setAiBanner(st);
+        if (data.deploy && window.nfSaveDeploy) window.nfSaveDeploy(lastGeneratedProjectName, data.deploy, true);
+        if (data.github && window.nfSavePushedRepo) window.nfSavePushedRepo(lastGeneratedProjectName, data.github, true);
+        else if (window.nfShowPushedRepo) window.nfShowPushedRepo(lastGeneratedProjectName);
+        if (lastStableCode) { lastStableCode.summary = data.summary; lastStableCode.siteType = data.siteType; lastStableCode.archetype = data.archetype; renderArchSummary(lastStableCode); }
         notify('Loaded project ' + name, 'success');
       } catch (err) {
         console.error(err);
@@ -1125,20 +1549,12 @@ ${html}
           mode
         })
       });
-      if (!res.ok) {
-        // backward compatibility with older backend
-        res = await fetch(`${GENERATOR_API}/api/add-feature`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            projectName: lastGeneratedProjectName,
-            featureDescription
-          })
-        });
-      }
 
-      const data = await res.json();
+      let data;
+      try { data = await res.json(); }
+      catch (e) { throw new Error(`The NovaForge server returned an error (HTTP ${res.status}). Check the backend terminal.`); }
       if (!data.success || !data.code) {
+        if (data.aiStatus) setAiBanner(Object.assign({ ok: false }, data.aiStatus, { fallback: 'Copilot made no changes; your site is unchanged.' }));
         throw new Error(data.error || "Invalid feature response");
       }
 
@@ -1162,7 +1578,8 @@ ${html}
 
     } catch (err) {
       console.error(err);
-      notify("Feature update failed - restored previous state", "error");
+      notify("Copilot update failed: " + err.message, "error");
+      try { appendAgentMessage("⚠️ " + err.message, "agent"); } catch (e2) {}
 
       if (lastStableCode) {
         updateCodePanels(lastStableCode);
@@ -1577,6 +1994,7 @@ ${html}
   // CODE DISPLAY
   // =====================
   function updateCodePanels(code) {
+    if (outputPanel) outputPanel.classList.add('has-output');
     setHighlighted("html", code.html, "html");
     setHighlighted("css", code.css, "css");
     setHighlighted("js", code.js, "javascript");
@@ -1593,20 +2011,12 @@ ${html}
   // NOTIFY
   // =====================
   function notify(msg, type = "info") {
+    const host = document.getElementById('toastHost') || document.body;
     const n = document.createElement("div");
-    n.textContent = msg;
-    n.style.cssText = `
-      position:fixed;
-      top:20px;
-      right:20px;
-      background:${type === "success" ? "#10b981" : "#ef4444"};
-      color:white;
-      padding:14px 20px;
-      border-radius:8px;
-      z-index:9999;
-    `;
-    document.body.appendChild(n);
-    setTimeout(() => n.remove(), 3500);
+    n.className = `toast ${type}`;
+    n.textContent = String(msg || '').trim();
+    host.appendChild(n);
+    setTimeout(() => { n.classList.add('leaving'); setTimeout(() => n.remove(), 300); }, 4200);
   }
 
   // =====================
@@ -1614,42 +2024,19 @@ ${html}
   // =====================
   if (downloadBtn) {
     downloadBtn.addEventListener('click', async () => {
-      if (!lastStableCode) {
+      if (!lastGeneratedProjectName) {
         alert('Generate a project first before downloading.');
         return;
       }
-
-      const zip = new JSZip();
-      if (lastStableCode.files && typeof lastStableCode.files === 'object') {
-        Object.entries(lastStableCode.files).forEach(([filePath, content]) => {
-          zip.file(filePath, content || '');
-        });
-      } else {
-        zip.file('index.html', lastStableCode.html || '');
-        zip.file('style.css', lastStableCode.css || '');
-        zip.file('app.js', lastStableCode.js || '');
-        if (lastStableCode.blueprint) {
-          zip.file('design-blueprint.json', JSON.stringify(lastStableCode.blueprint, null, 2));
-        }
-        if (lastStableCode.analysis) {
-          zip.file('analysis.json', JSON.stringify(lastStableCode.analysis, null, 2));
-        }
-        if (lastStableCode.uiPlan) {
-          zip.file('ui-plan.json', JSON.stringify(lastStableCode.uiPlan, null, 2));
-        }
-        if (lastStableCode.backend) {
-          zip.file('server.py', lastStableCode.backend);
-        }
-      }
-
       try {
-        const blob = await zip.generateAsync({ type: 'blob' });
-        const name = `${lastGeneratedProjectName || 'project'}.zip`;
-        saveAs(blob, name);
-        notify(' Project zip created', 'success');
+        const res = await fetch(`${GENERATOR_API}/api/projects/${encodeURIComponent(lastGeneratedProjectName)}/download`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        saveAs(blob, `${lastGeneratedProjectName}.zip`);
+        notify('Project zip downloaded', 'success');
       } catch (err) {
-        console.error('Zip generation failed', err);
-        notify(' Download failed', 'error');
+        console.error('Download failed', err);
+        notify('Download failed: ' + err.message, 'error');
       }
     });
   }
@@ -1666,263 +2053,127 @@ ${html}
     deployStatusEl.className = `deploy-status ${type}`;
   }
 
-// Helper: Polling function with better state handling
-async function startDeployPolling(serviceId, deployId, apiKey, fallbackUrl) {
-  const MAX_POLL_TIME = 600000; // 10 minutes
-  const POLL_INTERVAL = 3000; // 3 seconds
+async function startDeployPolling(serviceId, deployId, fallbackUrl) {
+  // Polls Render until the deploy is live or fails. Transient errors (network, rate limit) are retried,
+  // and every update is saved with the project so a reload picks the deploy up again.
+  const project = lastGeneratedProjectName;
+  const MAX_POLL_TIME = 900000; // 15 minutes (a first Render build can take a while)
+  const POLL_INTERVAL = 6000;
+  const MAX_ATTEMPTS = 150;  // hard stop as well as the time limit
   const startTime = Date.now();
-  
-  return new Promise((resolve, reject) => {
-    const pollInterval = setInterval(async () => {
-      const elapsed = Date.now() - startTime;
-      
-      try {
-        const url = new URL('/api/deploy-status', apiBaseUrl);
-        url.searchParams.set('service_id', serviceId);
-        url.searchParams.set('deploy_id', deployId);
-        if (apiKey) url.searchParams.set('api_key', apiKey);
-
-        const resp = await fetch(url.toString());
-        const text = await resp.text();
-        let data;
-        try {
-          data = text ? JSON.parse(text) : null;
-        } catch {
-          data = null;
-        }
-
-        if (!resp.ok || !data?.success) {
-          const message = data?.error || data?.details || text || resp.statusText;
-          throw new Error(message || "Status check failed");
-        }
-
-        const status = (data.deploy?.status || 'unknown').toLowerCase();
-        const statusText = {
-          'pending': ' Pending...',
-          'queued': ' Queued for build...',
-          'building': ' Building deployment...',
-          'deploying': ' Deploying...',
-          'live': ' Live!',
-          'success': ' Deployed successfully!',
-          'failed': ' Deployment failed',
-          'error': ' Error during deployment',
-          'canceled': ' Deployment cancelled'
-        };
-
-        setDeployStatus(statusText[status] || `Status: ${status}`, 'info');
-
-        // Check for terminal states
-        if (['live', 'success', 'failed', 'error', 'canceled'].includes(status)) {
-          clearInterval(pollInterval);
-          
-          if (status === 'failed' || status === 'error' || status === 'canceled') {
-            setDeployStatus(
-              `${statusText[status]} - Review logs at https://dashboard.render.com`,
-              'error'
-            );
-            reject(new Error(`Deploy ${status}`));
-          } else {
-            // Deployment successful - get the live URL
-            const liveUrl = data.deploy?.service?.url || 
-                          data.deploy?.service?.defaultDomain || 
-                          fallbackUrl;
-            
-            if (liveUrl) {
-              setDeployStatus(
-                ` Live at: ${liveUrl}`,
-                'success'
-              );
-              // Automatically open the URL after success
-              setTimeout(() => {
-                window.open(liveUrl, "_blank");
-              }, 500);
-            } else {
-              setDeployStatus(
-                " Deployed! Check Render dashboard for URL.",
-                'success'
-              );
-            }
-            resolve(data);
-          }
-        }
-
-        // Timeout after 10 minutes
-        if (elapsed > MAX_POLL_TIME) {
-          clearInterval(pollInterval);
-          setDeployStatus(
-            " Deployment taking longer than expected. Check Render dashboard: https://dashboard.render.com",
-            'info'
-          );
-          reject(new Error("Deployment timeout"));
-        }
-
-      } catch (err) {
-        clearInterval(pollInterval);
-        setDeployStatus(` Polling failed: ${err.message}`, 'error');
-        reject(err);
-      }
-    }, POLL_INTERVAL);
-  });
+  let errors = 0, attempts = 0;
+  // Never run two status loops for the same project (e.g. Deploy clicked while a resumed check is running)
+  window.__nfPolling = window.__nfPolling || {};
+  const token = Symbol('poll');
+  window.__nfPolling[project] = token;
+  const labels = {
+    created: 'Service created, waiting for the first build', queued: 'Queued', build_in_progress: 'Building',
+    update_in_progress: 'Deploying', pre_deploy_in_progress: 'Pre-deploy step', live: 'Live',
+    build_failed: 'Build failed', update_failed: 'Update failed', pre_deploy_failed: 'Pre-deploy failed',
+    canceled: 'Canceled', deactivated: 'Deactivated', suspended: 'Suspended on Render (resume it in the dashboard or click Deploy again)'
+  };
+  window.nfSaveDeploy(project, { serviceId, deployId, url: fallbackUrl, status: 'started' });
+  while (Date.now() - startTime < MAX_POLL_TIME && attempts++ < MAX_ATTEMPTS) {
+    await new Promise(r => setTimeout(r, POLL_INTERVAL));
+    if (project !== lastGeneratedProjectName || window.__nfPolling[project] !== token) return; // user switched project; it resumes when they come back
+    const url = new URL('/api/deploy-status', GENERATOR_API);
+    url.searchParams.set('service_id', serviceId);
+    if (deployId) url.searchParams.set('deploy_id', deployId);
+    if (project) url.searchParams.set('project', project);
+    const headers = sessionRenderKey ? { 'X-Render-Api-Key': sessionRenderKey } : {};
+    let data = null;
+    try {
+      const resp = await fetch(url.toString(), { headers });
+      data = await resp.json().catch(() => null);
+      if (!resp.ok || !data || !data.success) throw new Error((data && data.error) || `HTTP ${resp.status}`);
+      errors = 0;
+    } catch (e) {
+      errors += 1;
+      if (/api key|401/i.test(e.message) || errors >= 6) throw e;
+      setDeployStatus(`Render: checking status again (${e.message})`, 'info');
+      continue;
+    }
+    const status = String(data.status || 'unknown');
+    if (data.deployId) deployId = data.deployId;
+    const liveUrl = data.url || fallbackUrl;
+    const mins = Math.floor((Date.now() - startTime) / 60000), secs = Math.floor((Date.now() - startTime) / 1000) % 60;
+    window.nfSaveDeploy(project, { serviceId, deployId, url: liveUrl, status });
+    if (status === 'live') {
+      notify('Your site is live!', 'success');
+      return;
+    }
+    if (/failed|canceled|deactivated|suspended/.test(status)) {
+      throw new Error(`Render: ${labels[status] || status}. Open the Render dashboard for the build logs.`);
+    }
+    setDeployStatus(`Render: ${labels[status] || status}… (${mins}m ${secs}s)`, 'info');
+  }
+  setDeployStatus('Deployment is taking long. Check https://dashboard.render.com', 'info');
 }
-
-deployBtn.addEventListener("click", async () => {
-  // Validation
-  if (!lastGithubUsername || !lastGithubRepo) {
-    alert("Push the project to GitHub first (use 'Push to GitHub' button).");
+window.nfResumeDeploy = (name) => {
+  const d = window.nfGetDeploy(name);
+  if (d && d.serviceId && d.status === 'live') {
+    // A saved "Live" can go stale (e.g. the service was suspended): check it once per tab, not on every reload.
+    const flag = 'nova_liveChecked_' + name;
+    try { if (sessionStorage.getItem(flag)) return; sessionStorage.setItem(flag, '1'); } catch (e) { return; }
+    const u = new URL('/api/deploy-status', GENERATOR_API);
+    u.searchParams.set('service_id', d.serviceId); u.searchParams.set('project', name);
+    if (d.deployId) u.searchParams.set('deploy_id', d.deployId);
+    fetch(u.toString(), { headers: sessionRenderKey ? { 'X-Render-Api-Key': sessionRenderKey } : {} })
+      .then(r => r.json()).then(x => {
+        if (x && x.success && x.status && x.status !== 'live' && name === lastGeneratedProjectName)
+          window.nfSaveDeploy(name, { status: x.status, error: x.status === 'suspended' ? 'you suspended it on Render; click Deploy to resume and redeploy it' : null });
+      }).catch(() => {});
     return;
   }
+  if (!d || !d.serviceId || d.status === 'live' || /failed|canceled|deactivated|suspended/.test(d.status || '')) return;
+  if (window.__nfPolling && window.__nfPolling[name]) return; // already checking
+  startDeployPolling(d.serviceId, d.deployId, d.url).catch(err => setDeployStatus(`Deployment failed: ${err.message}`, 'error'));
+};
 
-  // CLEAR any previous error immediately
-  if (deployStatusEl) {
-    deployStatusEl.textContent = '';
-    deployStatusEl.className = 'deploy-status';
+deployBtn.addEventListener("click", async () => {
+  if (!lastGeneratedProjectName) {
+    alert("Generate a project first.");
+    return;
   }
+  // The server also remembers the pushed repo per project, so this works after a page reload.
+  const repo = (window.nfGetPushedRepo && window.nfGetPushedRepo(lastGeneratedProjectName)) || '';
 
-  const deployRepoName = String(lastGithubRepo || '').trim().replace(/\s+/g, '-');
-  const repo = `${lastGithubUsername}/${deployRepoName}`;
-  const storedRenderKey = localStorage.getItem('nova_render_api_key');
-
-  // Helper: Execute deploy attempt with error handling
-  const attemptDeploy = async (apiKey, retryCount = 0) => {
-    const MAX_RETRIES = 2;
-    
-    try {
-      setDeployStatus(" Initiating deployment...", 'info');
-      
-      const resp = await fetch("http://localhost:5000/api/deploy", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ 
-          repo, 
-          api_key: apiKey,
-          branch: "main",
-          // Ship static first; web service can be enabled later.
-          deploy_mode: "static"
-        }),
-      });
-
-      // Parse response safely (some errors may return non-JSON HTML)
-      const text = await resp.text();
-      let data;
-      try {
-        data = text ? JSON.parse(text) : null;
-      } catch (parseErr) {
-        data = null;
-      }
-
-      // Handle API errors
-      if (!resp.ok) {
-        const details = data?.details || '';
-        const message = data?.error || text || resp.statusText;
-        const fullMessage = details ? `${message}: ${details}` : message;
-        
-        if (resp.status === 401) {
-          throw new Error("Invalid Render API key. Get a new one from https://dashboard.render.com/account/api-tokens");
-        } else if (resp.status === 404) {
-          throw new Error("GitHub repository not found or not accessible. Ensure the repo is public and you have push access.");
-        } else if (resp.status === 504) {
-          if (retryCount < MAX_RETRIES) {
-            setDeployStatus(` Render API timeout. Retrying (${retryCount + 1}/${MAX_RETRIES})...`, 'info');
-            await new Promise(r => setTimeout(r, 2000));
-            return attemptDeploy(apiKey, retryCount + 1);
-          }
-          throw new Error("Render API unavailable. Try again shortly.");
-        }
-        throw new Error(fullMessage || `API error: ${resp.statusText}`);
-      }
-
-      // Validate response structure
-      if (!data || !data.success) {
-        const errorMsg = data?.error || data?.details || "Deployment request rejected";
-        throw new Error(errorMsg);
-      }
-
-      const serviceId = data.service_id;
-      const deployId = data.deploy_id;
-
-      if (!serviceId) {
-        throw new Error("Missing service ID in response");
-      }
-
-      setDeployStatus(" Deployment initiated on Render...", 'info');
-
-      // If we have deploy tracking info, start polling
-      if (deployId) {
-        await startDeployPolling(serviceId, deployId, apiKey, data.service_url);
-      } else {
-        // No deploy ID, but service created - use fallback
-        const serviceUrl = data.service_url || `https://${repo.replace("/", "-")}.onrender.com`;
-        setDeployStatus(` Service created! Check at: ${serviceUrl}`, 'success');
-        setTimeout(() => window.open(serviceUrl, "_blank"), 1000);
-      }
-
-      return true;
-
-    } catch (err) {
-      if (retryCount < MAX_RETRIES && err.message.includes("timeout")) {
-        await new Promise(r => setTimeout(r, 2000));
-        return attemptDeploy(apiKey, retryCount + 1);
-      }
-      throw err;
-    }
+  const callDeploy = async () => {
+    const headers = { "Content-Type": "application/json" };
+    if (sessionRenderKey) headers['X-Render-Api-Key'] = sessionRenderKey;
+    const resp = await fetch(`${GENERATOR_API}/api/deploy`, {
+      method: "POST", headers,
+      body: JSON.stringify({ projectName: lastGeneratedProjectName, repo })
+    });
+    const data = await resp.json().catch(() => ({}));
+    return { resp, data };
   };
 
-  // Main flow
   try {
-    // Option 1: Use stored key if available
-    if (storedRenderKey) {
-      setDeployStatus(" Using stored Render API key...", 'info');
-      await attemptDeploy(storedRenderKey);
+    setDeployStatus(repo ? "Preparing and deploying to Render..." : "Preparing deployment files...", 'info');
+    let { resp, data } = await callDeploy();
+    if (resp.status === 401 && /render/i.test(data.error || '')) {
+      const key = prompt("Enter your Render API key (https://dashboard.render.com/account/api-tokens).\nIt is kept only in this browser tab until you close it.");
+      if (!key) { setDeployStatus('Deployment cancelled: Render API key required.', 'info'); return; }
+      sessionRenderKey = key.trim();
+      try { sessionStorage.setItem('nova_renderKey', sessionRenderKey); } catch (e) {}
+      ({ resp, data } = await callDeploy());
+    }
+    if (!resp.ok || !data.success) throw new Error(data.error || `HTTP ${resp.status}`);
+    if (data.status === 'prepared') {
+      setDeployStatus("Deployment files prepared (server.py, requirements.txt, render.yaml). Use 'Push to GitHub', then Deploy again to go live on Render.", 'info');
       return;
     }
-
-    // Option 2: Try without key (server environment variable)
-    try {
-      setDeployStatus(" Checking for server-side API key...", 'info');
-      await attemptDeploy(undefined);
-      return;
-    } catch (innerErr) {
-      console.warn('Server-side key not available:', innerErr.message);
-    }
-
-    // Option 3: User must provide key
-    const renderKey = prompt(
-      "No Render API key found.\n\nProvide your Render API key to deploy automatically:\n\n" +
-      "(Get it from: https://dashboard.render.com/account/api-tokens)\n\n" +
-      "Leave blank to cancel."
-    );
-
-    if (!renderKey) {
-      setDeployStatus(" Deployment cancelled (API key required for automation)", 'info');
-      const confirmManual = confirm(
-        "Automated deployment requires a Render API key.\n\n" +
-        "Would you like to deploy manually via Render dashboard?\n" +
-        "(You'll need to push your frontend to GitHub first)"
-      );
-      
-      if (confirmManual) {
-        const repoUrl = encodeURIComponent(`https://github.com/${repo}`);
-        window.open(`https://dashboard.render.com/new?repo=${repoUrl}`, "_blank");
-      }
-      return;
-    }
-
-    // Store key for future use
-    localStorage.setItem('nova_render_api_key', renderKey);
-    setDeployStatus(" Using provided API key...", 'info');
-    await attemptDeploy(renderKey);
-
+    setDeployStatus(`Deployment started on Render for ${data.repo || 'your repo'}…`, 'info');
+    window.nfSaveDeploy(lastGeneratedProjectName, { serviceId: data.service_id, deployId: data.deploy_id,
+      url: data.service_url, dashboard: data.dashboard, status: 'started' });
+    await startDeployPolling(data.service_id, data.deploy_id, data.service_url);
   } catch (err) {
     console.error("Deployment error:", err);
-
-    setDeployStatus(
-      ` Deployment failed: ${err.message}`,
-      'error'
-    );
-
-    if (deployStatusEl) {
-      deployStatusEl.title = "Check the error message above and try again. Clear your API key if it's invalid?";
-    }
+    setDeployStatus(`Deployment failed: ${err.message}`, 'error');
+    // Record the failure so an old "Live" card is never shown for a deploy that did not go through.
+    if (window.nfGetDeploy(lastGeneratedProjectName)) window.nfSaveDeploy(lastGeneratedProjectName, { status: 'failed', error: err.message }, true);
+    setDeployStatus(`Deployment failed: ${err.message}`, 'error');
   }
 });
 
@@ -1938,9 +2189,10 @@ deployBtn.addEventListener("click", async () => {
         alert("Generate a project before pushing to GitHub.");
         return;
       }
-      // Clear previous values
-      githubUsername.value = '';
-      githubRepoName.value = '';
+      // Prefill from the last push of this project (the token is never stored)
+      const prev = window.nfGetPushedInfo ? window.nfGetPushedInfo(lastGeneratedProjectName) : null;
+      githubUsername.value = prev && prev.owner ? prev.owner : '';
+      githubRepoName.value = prev && prev.repo ? prev.repo.split('/')[1] : (lastGeneratedProjectName || '');
       githubToken.value = '';
       githubMessage.textContent = '';
       githubMessage.className = 'github-message';
@@ -2008,15 +2260,15 @@ deployBtn.addEventListener("click", async () => {
         if (!data.success) {
           throw new Error(data.error || "Unknown error");
         }
-        showGithubMessage('Project pushed to GitHub successfully!', 'success');
-        lastGithubUsername = username;
+        showGithubMessage(`Pushed to ${data.repoUrl}${data.note ? ' — ' + data.note : ''}`, 'success');
+        lastGithubUsername = (data.repo || '').split('/')[0] || username;
         lastGithubRepo = data.repoNameSanitized || repo.replace(/\s+/g, '-');
-        
-        // Close modal after success
+        window.nfSavePushedRepo(lastGeneratedProjectName, data);
+        // Close modal after success (longer when there is a note to read)
         setTimeout(() => {
           githubModal.classList.add('hidden');
           notify("Project pushed to GitHub!", "success");
-        }, 1500);
+        }, data.note ? 5000 : 1500);
       } catch (err) {
         console.error(err);
         showGithubMessage(`Git push failed: ${err.message}`, 'error');
@@ -2042,3 +2294,138 @@ deployBtn.addEventListener("click", async () => {
 
 
 
+
+
+// ===== Preview controls: full screen, new tab, reload =====
+(function previewControls() {
+  const tab = document.getElementById('preview-tab');
+  const fullBtn = document.getElementById('previewFullBtn');
+  const frame = document.getElementById('preview-frame');
+  if (!tab || !fullBtn) return;
+  // Full-screen preview: an overlay at <body> level with its own sandboxed frame (a parent card's
+  // transform would trap position:fixed, and moving an iframe reloads it), plus the Fullscreen API when allowed.
+  let overlay = null;
+  function closeFull() {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    if (overlay) { overlay.remove(); overlay = null; }
+    document.body.classList.remove('nf-preview-open');
+    fullBtn.textContent = '⤢ Full screen';
+  }
+  function openFull() {
+    if (!window.__nfPreviewDoc) { if (typeof notify === 'function') notify('Generate or load a project first', 'info'); return; }
+    overlay = document.createElement('div');
+    overlay.className = 'nf-fullpreview';
+    overlay.innerHTML = `<div class="nf-fullpreview-bar">
+        <div class="device-switch" role="group" aria-label="Preview size">
+          <button type="button" class="device-btn active" data-w="100%">🖥 Desktop</button>
+          <button type="button" class="device-btn" data-w="768px">📱 Tablet</button>
+          <button type="button" class="device-btn" data-w="390px">📲 Mobile</button>
+        </div>
+        <span class="preview-note">Full-screen preview · Esc to close</span>
+        <button type="button" class="btn btn-sm btn-primary nf-close">✕ Exit full screen</button>
+      </div>
+      <div class="nf-fullpreview-stage"><iframe sandbox="allow-scripts allow-forms allow-modals" title="Full-screen preview"></iframe></div>`;
+    document.body.appendChild(overlay);
+    document.body.classList.add('nf-preview-open');
+    const f = overlay.querySelector('iframe');
+    f.srcdoc = window.__nfPreviewDoc;
+    overlay.querySelector('.nf-close').addEventListener('click', closeFull);
+    overlay.querySelectorAll('[data-w]').forEach(btn => btn.addEventListener('click', () => {
+      overlay.querySelectorAll('[data-w]').forEach(x => x.classList.toggle('active', x === btn));
+      f.style.width = btn.dataset.w;
+    }));
+    fullBtn.textContent = '✕ Exit full screen';
+    if (overlay.requestFullscreen) overlay.requestFullscreen().catch(() => {});
+  }
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && overlay) closeFull(); });
+  fullBtn.addEventListener('click', () => (overlay ? closeFull() : openFull()));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && overlay) closeFull(); });
+  const reload = document.getElementById('previewReloadBtn');
+  if (reload) reload.addEventListener('click', () => { if (window.__nfPreviewDoc && frame) frame.srcdoc = window.__nfPreviewDoc; });
+  const newTab = document.getElementById('previewNewTabBtn');
+  if (newTab) newTab.addEventListener('click', () => {
+    if (!window.__nfPreviewDoc) return;
+    const url = URL.createObjectURL(new Blob([window.__nfPreviewDoc], { type: 'text/html' }));
+    window.open(url, '_blank', 'noopener');
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  });
+})();
+
+
+// ===== Remember which GitHub repo each project was pushed to (survives reloads) =====
+(function pushedRepoMemory() {
+  const KEY = 'nova_githubRepos';
+  const all = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { return {}; } };
+  window.nfGetPushedInfo = name => (name && all()[name]) || null;
+  window.nfGetPushedRepo = name => { const i = window.nfGetPushedInfo(name); return i ? i.repo : ''; };
+  window.nfShowPushedRepo = name => {
+    const el = document.getElementById('deployStatus') || document.querySelector('.deploy-status');
+    const i = window.nfGetPushedInfo(name);
+    if (!el) return;
+    if (window.nfShowDeploy && window.nfShowDeploy(name)) { window.nfResumeDeploy && window.nfResumeDeploy(name); return; }
+    if (!i) { el.textContent = ''; el.className = 'deploy-status'; return; }
+    el.innerHTML = '';
+    el.append('Pushed to ');
+    const a = document.createElement('a');
+    a.href = i.repoUrl; a.target = '_blank'; a.rel = 'noopener'; a.textContent = i.repo;
+    el.append(a, '. Click Deploy to publish it on Render.');
+    el.className = 'deploy-status success';
+  };
+  window.nfSavePushedRepo = (name, data, quiet) => {
+    if (!name || !data || !data.repo) return;
+    const m = all();
+    m[name] = { repo: data.repo, repoUrl: data.repoUrl || `https://github.com/${data.repo}`, owner: data.owner || data.repo.split('/')[0] };
+    try { localStorage.setItem(KEY, JSON.stringify(m)); } catch (e) {}
+    window.nfShowPushedRepo(name);
+  };
+})();
+
+
+// ===== Remember each project's Render deploy and show the live site (survives reloads) =====
+(function deployMemory() {
+  const KEY = 'nova_deploys';
+  const all = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { return {}; } };
+  window.nfGetDeploy = name => (name && all()[name]) || null;
+  window.nfShowDeploy = name => {
+    const el = document.getElementById('deployStatus');
+    const d = window.nfGetDeploy(name);
+    if (!el || !d || !d.serviceId) return false;
+    const dash = d.dashboard || `https://dashboard.render.com/web/${d.serviceId}`;
+    el.innerHTML = '';
+    if (d.status === 'live' && d.url) {
+      el.className = 'deploy-status success nf-live';
+      el.innerHTML = `<div class="nf-live-row"><span class="nf-live-dot"></span><strong>Live</strong>
+          <a class="nf-live-url" target="_blank" rel="noopener"></a></div>
+        <div class="nf-live-actions">
+          <a class="btn btn-sm btn-primary nf-open" target="_blank" rel="noopener">↗ Open live site</a>
+          <button type="button" class="btn btn-sm nf-copy">Copy link</button>
+          <a class="btn btn-sm nf-dash" target="_blank" rel="noopener">Render dashboard</a>
+        </div>`;
+      el.querySelector('.nf-live-url').href = d.url; el.querySelector('.nf-live-url').textContent = d.url;
+      el.querySelector('.nf-open').href = d.url; el.querySelector('.nf-dash').href = dash;
+      el.querySelector('.nf-copy').addEventListener('click', () => {
+        navigator.clipboard && navigator.clipboard.writeText(d.url).then(() => notify('Link copied', 'success'));
+      });
+      return true;
+    }
+    if (/failed|canceled|deactivated|suspended/.test(d.status || '')) {
+      el.className = 'deploy-status error';
+      el.append(`Last deploy: ${d.status}${d.error ? ' (' + d.error + ')' : ''}. `);
+    } else {
+      el.className = 'deploy-status info';
+      el.append(`Render deploy in progress (${d.status || 'started'})… `);
+    }
+    const a = document.createElement('a');
+    a.href = dash; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Open Render dashboard';
+    el.append(a);
+    return true;
+  };
+  window.nfSaveDeploy = (name, info, quiet) => {
+    if (!name || !info) return;
+    const m = all();
+    m[name] = Object.assign({}, m[name] || {}, Object.fromEntries(Object.entries(info).filter(([, v]) => v != null)));
+    try { localStorage.setItem(KEY, JSON.stringify(m)); } catch (e) {}
+    const st = m[name].status;
+    if (!quiet || st === 'live' || /failed/.test(st || '')) window.nfShowDeploy(name);
+  };
+})();

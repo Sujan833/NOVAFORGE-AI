@@ -1835,7 +1835,7 @@ def generate_javascript(analysis: ProjectAnalysis) -> str:
     api_helper = ""
     if analysis.project_type in {"fullstack", "ecommerce", "saas", "custom"}:
         api_helper = """
-const API_BASE = 'http://localhost:5001/api';
+const API_BASE = '/api';
 async function apiRequest(path, options = {}) {
   try {
     const response = await fetch(`${API_BASE}${path}`, options);

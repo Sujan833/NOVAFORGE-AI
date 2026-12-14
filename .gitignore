@@ -19,3 +19,13 @@ node_modules/
 
 # Sensitive folders
 git_tokens/
+# NovaForge runtime data
+backend/generated_projects/
+backend/deploy_target/
+backend/*.db
+backend/uploads/
+.pytest_cache/
+backend/*.db-journal
+backend/*.db-wal
+backend/*.db-shm
+*.log

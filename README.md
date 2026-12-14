@@ -1,119 +1,185 @@
-# NovaForge AI (NOVAFORGE-AI)
+# NovaForge AI: Automated Web Application Builder using LLMs
 
-Automatic website builder with AI. Generates HTML/CSS/JS (and optional Flask backend + SQLite database) from a natural-language description, lets you iterate using a Copilot-style modifier, and can push/deploy generated projects.
+NovaForge turns a natural-language description into a complete, deployable web application.
+It follows the pipeline described in the project report (`MAJOR PROJ DOC.pdf`):
+
+```
+Requirement acquisition
+  -> 1. AI analysis & plan   the AI classifies the site archetype, infers user flows, designs sections,
+                             its own palette/typography and writes all the copy (JSON brief)
+  -> 2. AI generation        the AI writes the complete site from its brief + a 3-bullet architecture summary
+  -> 3. AI self-review       the AI inspects its own code as design lead / QA and fixes what is missing
+  -> 4. Validation & refine  structure, JS syntax and archetype checks (cart, filters, booking, pricing...)
+                             go back to the AI until they pass; rule-based fixes for security and images
+  -> Project files + Flask backend (orders, bookings, contact...) -> functional smoke test -> Deploy
+```
+
+The generator's instructions are the "autonomous Principal Full-Stack Architect" brief
+(`SYSTEM_INSTRUCTION` in `backend/prompt_builder.py`). Photos come from a verified, labelled library of
+Unsplash images (`image_library.py`) so they always load and match the content. If no AI is reachable,
+an offline "studio" build (planner + renderer) keeps the builder usable, and the UI says so.
+
+## Highlights
+
+- **Thinks before it builds**: AI analysis → plan → generation → self-review → automatic refinement, with a
+  live build log, background jobs that survive page reloads, and a clear banner showing which AI built the site
+  (or why it fell back: rate limit, daily quota, invalid key, overload...).
+- **Ticked features are real**: Authentication gives a sign-in / sign-up modal with sessions, Database gives a
+  catalogue stored in the site's own SQLite database (pre-filled with the generated products and photos),
+  Admin Dashboard gives stats, orders and add / edit / delete for the catalogue, plus Contact Form and File Upload.
+- **Checks what you asked for**: explicit asks in the description (price filter, quick view, multi-step checkout,
+  slide-out cart...) and every ticked feature are verified; anything missing goes back to the AI to fix.
+- **Matching photos**: 160+ verified, labelled photos (food, fashion, beauty/salon, workspace, tech, travel...).
+- **Preview**: sandboxed live preview where every link stays inside the site, plus Full screen
+  (desktop / tablet / mobile), New tab and Reload.
+- **Copilot**: targeted AI edits in seconds (the AI returns small edits instead of rewriting the page).
+- **Ship it**: Push to GitHub (creates the repo under the token's account) and one-click Render deploy
+  with live status, a "Live" card with the URL, and automatic resume of suspended services.
+
+Every generated project contains:
+
+```
+backend/generated_projects/<Project-Name>/
+    index.html  style.css  app.js        frontend
+    server.py                            Flask backend (serves the frontend + REST API + SQLite)
+    requirements.txt  render.yaml        deployment configuration
+    README.md  novaforge.json            docs + validation report / metadata
+```
 
 ## Project structure
 
-- `frontend/` – NovaForge web UI (static single-page app)
-- `backend/` – Flask API for generation, project storage, GitHub push, Render deploy
-  - `server2.py` – main backend entry point
-  - `server3.py` – alternative backend entry point
-  - `generation_pipeline.py` – generation pipeline helpers
+```
+frontend/                 NovaForge UI (served by the backend at http://localhost:5000)
+backend/
+  app.py                  Flask API (entry point)
+  config.py               settings from backend/.env
+  prompt_builder.py       requirement acquisition + prompt construction
+  ai_engine.py            Google Gemini client (google-genai), model fallback and discovery
+  validator.py            validation checks, metrics, rule-based corrections
+  pipeline.py             generation -> validation -> iterative refinement -> files
+  backend_generator.py    generated server.py (CRUD, auth, contact, upload, admin), render.yaml
+  project_writer.py       project files + functional smoke test of the generated backend
+  copilot.py              AI edits of an existing project, image insertion
+  deployer.py             deploy_target preparation, zip, GitHub push, Render API
+  storage.py              SQLite (default) or MongoDB Atlas storage
+  metrics.py              functional accuracy, deployment success rate
+  evaluate.py             benchmark evaluation (report chapter 7)
+  site_planner.py         AI analysis/plan step (+ offline content plan used when no AI is reachable)
+  site_renderer.py        offline "studio" renderer for the plan (safety net only)
+  design_systems.py       fallback design tokens per vibe (the AI normally chooses its own)
+  image_library.py        verified, labelled Unsplash photos the AI picks from
+  template_engine.py      legacy offline generator (kept for compatibility)
+  tests/                  pytest unit + integration tests
+```
 
-Generated projects are stored under:
-- `backend/generated_projects/<project-name>/frontend/*`
-- `backend/generated_projects/<project-name>/backend/*` (optional)
+## Setup (Windows, PowerShell)
 
-## Prerequisites
+Requires Python 3.11+ and Git (Node.js optional: enables the JavaScript syntax check).
 
-- Python 3.10+ (recommended)
-- Git
-- (Optional) a Google Gemini API key if you want AI-based generation
-  - Environment variable: `GEMINI_API_KEY`
-- (Optional) Render API key if you want one-click deploy
-  - Environment variable (or provide via UI): `RENDER_API_KEY`
-- (Optional) GitHub token if you want “Push to GitHub”
+**Quick start:** run `.\start.ps1` (or double-click `start.bat`) in the project folder. It creates
+`backend\.venv` on first run, installs the requirements and starts the server.
 
-## 1) Install backend dependencies
-
-Go to the `backend/` directory and install Python deps from `requirments.txt`:
-
-```bat
-###  COMMANDS   ####
+```powershell
 cd backend
-py -m venv venv
-venv\Scripts\activate
-pip install -r requirments.txt
-python server.py
-open index.html in live server seperately......
+py -3.13 -m venv .venv         # Python 3.11+ needed (google-genai / pydantic)
+.venv\Scripts\activate
+pip install -r requirements.txt
+copy .env.example .env      # then put your GEMINI_API_KEY in backend\.env
+python app.py
 ```
 
-## 2) Configure environment variables
+`python app.py` always relaunches itself with `backend\.venv` when that folder exists, so starting it
+from another environment (such as the old `backend\venv`, Python 3.10) still works. The old `venv`
+folder is no longer used and can be deleted once nothing is running from it.
 
-Create/update backend env file:
+Open **http://localhost:5000**. The backend serves the UI, so no Live Server is needed. If you use VS Code
+Live Server (port 5500), `.vscode/settings.json` tells it to ignore backend files so builds and deploys don't
+reload the page (restart Live Server once after cloning).
 
-- `backend/.env`
+**AI key from the UI:** click **API Key** in the top bar (or "Add Gemini / OpenRouter key" in the sidebar),
+paste a Google Gemini key (`AIza…`) or an OpenRouter key (`sk-or-…`), optionally pick a model, and press
+**Test & save**. The key is tested first; with "Remember" ticked it is written to `backend\.env`
+(`GEMINI_API_KEY` or `OPENROUTER_API_KEY` + `AI_PROVIDER`). Saving keys from the UI is only allowed from
+localhost, or with `NOVAFORGE_API_TOKEN` set.
 
-Example:
-
-```env
-GEMINI_API_KEY=your_gemini_api_key
-RENDER_API_KEY=your_render_api_key
-GITHUB_TOKEN=your_github_token_optional
-```
-
-> If `GEMINI_API_KEY` is missing, `server2.py` will raise an error at startup.
-
-## 3) Start the backend API
-
-From repo root:
-
-```bat
-py backend\server2.py
-```
-
-Expected:
-- Backend listens on **http://localhost:5000**
-
-## 4) Open the frontend (NovaForge UI)
-
-Serve `frontend/` in a browser.
-
-Common options:
-
-### Option A: Use VSCode Live Server
-Open `frontend/index.html` with Live Server.
-
-### Option B: Simple Python server
-From repo root:
-
-```bat
-py -m http.server 5500
-```
-
-Then open:
-- http://localhost:5500/frontend/index.html
-
-> The UI is designed to call the backend at `http://localhost:5000` (and uses a special-case when running at port `5500`).
+Without a key the builder still works using the offline studio engine; the header badge
+shows which engine is active. Click the badge to test the AI connection (`/api/test-ai`).
 
 ## Using the app
 
-1. In the UI, fill:
-   - **Project Name**
-   - **Detailed Description**
-   - **Project Type** (e.g., static, landing, fullstack)
-   - Optional feature checkboxes (Database, Authentication, Admin Dashboard, Contact Form, File Upload)
-2. Click **✨ Generate Website**.
-3. Use **Preview** tab to see the generated site.
-4. Use **🤖 Copilot** / **Add feature** to request targeted code changes.
-5. Use **Download Project**, **Push to GitHub**, and **Deploy** buttons.
+1. **Generate Your Project**: enter project name and description, pick the application type (Auto-detect,
+   Restaurant/Café, Online Store, SaaS, Business & Services, Portfolio), generation mode (AI architect or
+   instant studio build) and any extra features (Database, Authentication, Admin Dashboard, Contact Form,
+   File Upload). Orders/bookings/checkout APIs are added automatically to match the site type. The AI's
+   3-bullet architecture summary appears above the output.
+2. Review the **HTML / CSS / JavaScript / Backend** tabs, the live **Preview** and the **Validation** tab
+   (validation score, HTML completeness, section integrity, component completeness, backend smoke tests).
+3. **Copilot** applies targeted changes with the active AI (Gemini or OpenRouter); every change is re-validated.
+4. **Download Project** gives a zip; run it with `pip install -r requirements.txt && python server.py`.
+5. **Push to GitHub** (repo name + a personal access token with the `repo` scope; the repo is created under the
+   account that owns the token and remembered per project), then **Deploy** creates or redeploys a Render web
+   service from that repo (resuming it if it was suspended) and shows progress until a green **Live** card with
+   Open / Copy link / Render dashboard appears. Deploy state survives page reloads. Without GitHub/Render
+   credentials, Deploy prepares `backend/deploy_target/` for manual deployment.
+6. **Metrics** shows measured functional accuracy and deployment success rate.
 
-## Useful API endpoints (backend)
+## API
 
-Backend is Flask and returns JSON.
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/api/health` | server status, AI configured, storage |
+| GET | `/api/test-ai` | test the active AI provider |
+| GET/POST/DELETE | `/api/settings/ai` | view (masked), set `{apiKey, provider?, model?, remember?}` or remove the AI key |
+| POST | `/api/generate` | `{projectName, projectType, description, backendFramework, features, mode}` (`techStack` still accepted) |
+| POST | `/api/generate/start` | same body; starts a background build and returns `{jobId}` |
+| GET | `/api/generate/jobs/<id>` | build status, live log, result or error (with `aiStatus`) |
+| GET | `/api/projects` | list generated projects |
+| GET | `/api/projects/<name>` | load code + validation report |
+| GET | `/api/projects/<name>/download` | zip of the project |
+| POST | `/api/projects/<name>/validate` | re-run validation and smoke tests |
+| POST | `/api/copilot-modify` (alias `/api/add-feature`) | `{projectName, instruction}` |
+| POST | `/api/add-feature-with-image` | `{projectName, featureDescription, imageData}` (data URL) |
+| POST | `/api/push-github` | `{projectName, githubUsername, repoName, token}`; uses the token's account, creates the repo if needed |
+| POST | `/api/deploy/prepare` | copy project into `deploy_target/` |
+| POST | `/api/deploy` | `{projectName, repo?}` + header `X-Render-Api-Key` (or `RENDER_API_KEY`) |
+| GET | `/api/deploy-status?service_id=&deploy_id=&project=` | Render deploy status (saved with the project) |
+| GET | `/api/metrics` | functional accuracy, average validation metrics, deployment success rate |
 
-- `POST /api/generate`
-- `GET /api/projects`
-- `GET /api/projects/<project_name>`
-- `POST /api/add-feature`
-- `POST /api/copilot-modify`
-- `POST /api/push-github`
-- `POST /api/deploy`
-- `GET /api/deploy-status?service_id=...&deploy_id=...`
+## Tests and evaluation
 
-## Notes / gotchas
+```powershell
+cd backend
+.venv\Scripts\python -m pytest -q      # 56 tests
+python evaluate.py --limit 6      # generates benchmark apps and measures functional accuracy
+```
 
-- `backend/requirments.txt` (note the spelling) is the Python dependency file.
-- Generated projects embed API base URLs like `http://localhost:5001/api` depending on the generated project type; start of the *generated* backend is only needed when the generated project type includes backend/database features.
-- Render deploy currently prefers **static** deployment mode.
+`evaluate.py` writes `backend/evaluation/results-<time>.md/.json`. Accuracy is
+`successful apps / generated apps x 100`, where an app succeeds only if it passes validation, its
+frontend is served, its backend API passes the smoke tests, its structure is complete and its
+`render.yaml` is valid.
 
+## Security notes
+
+- The server binds to `127.0.0.1` with debug off by default; CORS only allows localhost origins.
+- Set `NOVAFORGE_API_TOKEN` to require an `X-API-Key` header on every API call (needed if you host it).
+- The preview iframe is sandboxed without `allow-same-origin`, so generated code cannot read the
+  builder's storage. Render keys are kept in memory only; GitHub tokens are never written to `.git/config`.
+- Generated backends hash passwords (werkzeug) and use parameterised SQL.
+
+## Design decisions vs. the report
+
+- **Database**: SQLite is the default (no setup, works offline, also used inside generated apps).
+  MongoDB Atlas, described in the report as optional, is supported by setting `MONGODB_URI`.
+- **Generated backend** is produced from tested building blocks rather than free-form LLM text, so every
+  project starts; Gemini generates the frontend, which is validated and refined. Catalogue writes and order
+  lists require a signed-in user when Authentication is selected.
+- **Accuracy**: the 86% in the report is not hard-coded anywhere; run `evaluate.py` to measure it.
+- PyTorch / Pandas / Matplotlib listed in the report's software requirements are not used by the system.
+
+### AI providers and fallbacks
+
+Gemini tries `gemini-2.5-flash`, `gemini-3.5-flash`, `gemini-flash-latest`, `gemini-3.5-flash-lite`,
+`gemini-3.1-flash-lite` (override with `GEMINI_MODEL`) with back-off on "high demand" (503) and per-minute rate
+limits, then discovers any other available flash model. Daily quota errors are reported in the UI. OpenRouter
+falls back to the free `openrouter/free` router. With both `GEMINI_API_KEY` and `OPENROUTER_API_KEY` in
+`backend\.env`, the other provider is used automatically when the active one is down.
