@@ -575,6 +575,13 @@ def create_app(engine: GeminiEngine = None, store=None) -> Flask:
                                           bool(data.get("private")))
         except deployer.DeployError as exc:
             return _deploy_error(exc)
+        except Exception as exc:  # network trouble, git timeouts...: say what happened, never the token
+            traceback.print_exc()
+            msg = f"{type(exc).__name__}: {exc}"
+            tok = str(data.get("token") or "")
+            if tok:
+                msg = msg.replace(tok, "***")
+            return jsonify(success=False, error="The push did not finish: " + msg[:300]), 502
         store.log_deployment({"project": safe, "provider": "github", "status": "pushed", "repo": res["repo"],
                               "url": res["repoUrl"]})
         return jsonify(success=True, repoNameSanitized=res["repo"].split("/", 1)[1], **res)

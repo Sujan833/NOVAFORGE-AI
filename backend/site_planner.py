@@ -932,8 +932,9 @@ def finalize_plan(plan: dict) -> dict:
     def photo(query: str, fallback: str) -> dict:
         return img.pick(f"{query} {niche}" if query else niche, used, fallback=fallback)
 
-    fallback = {"restaurant": "food", "ecommerce": "shop", "saas": "saas dashboard", "business": "office team",
-                "portfolio": "design"}.get(p["type"], "office")
+    # when nothing matches a product, stay in the store's own niche (never a random cafe or office photo)
+    fallback = niche + " " + {"restaurant": "food", "ecommerce": "accessories", "saas": "saas dashboard",
+                              "business": "office team", "portfolio": "design"}.get(p["type"], "office")
     items = []
     for it in (p.get("items") or [])[:16]:
         if not isinstance(it, dict) or not it.get("name"):
@@ -941,7 +942,8 @@ def finalize_plan(plan: dict) -> dict:
         it = dict(it)
         it["price"] = _num(it.get("price")) or 0.0
         it["category"] = str(it.get("category") or "Featured")[:30]
-        it["image"] = img.pick(f"{it.get('image_query') or it['name']} {it['category']}",
+        name_q = it.get('image_query') or it['name']
+        it["image"] = img.pick(f"{name_q} {name_q} {it['category']}",  # the product itself counts double
                                used if len(used) < 60 else set(), fallback=fallback)
         items.append(it)
     p["items"] = items

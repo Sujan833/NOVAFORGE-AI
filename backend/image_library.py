@@ -74,6 +74,35 @@ PHOTOS: List[tuple] = [
     ("1618354691373-d851c5c3a990", "black t-shirt on hanger", "fashion clothing tshirt"),
     ("1553062407-98eeb64c6a62", "navy backpack", "bags backpack accessories travel"),
     ("1572635196237-14b3f281503f", "black sunglasses", "accessories sunglasses fashion"),
+    # apparel & accessories (each checked by eye, 2026-12-15)
+    ("1521572163474-6864f9cf17ab", "plain white t-shirt on a man", "fashion clothing tshirt tee basic men"),
+    ("1576566588028-4147f3842f27", "beige graphic print tee", "fashion clothing tshirt tee graphic oversized print"),
+    ("1583743814966-8936f5b7be1a", "black t-shirt on a hanger", "fashion clothing tshirt tee oversized streetwear"),
+    ("1618517351616-38fb9c5210c6", "man in a black tee and sunglasses", "fashion clothing tshirt tee men streetwear"),
+    ("1622445275463-afa2ab738c34", "man in a white tee and cap", "fashion clothing tshirt tee men"),
+    ("1503342217505-b0a15ec3261c", "woman in a black graphic tee", "fashion clothing tshirt tee graphic women streetwear"),
+    ("1556821840-3a63f95609a7", "grey hoodie seen from behind", "fashion clothing hoodie sweatshirt fleece streetwear"),
+    ("1609873814058-a8928924184a", "yellow graphic hoodie", "fashion clothing hoodie sweatshirt fleece graphic streetwear"),
+    ("1620799140408-edc6dcb6d633", "white sweatshirt flat lay", "fashion clothing sweatshirt hoodie fleece crewneck"),
+    ("1578587018452-892bacefd3f2", "orange sweatshirt with jeans", "fashion clothing sweatshirt sweater women"),
+    ("1591047139829-d91aecb6caea", "rust bomber jacket on a hanger", "fashion clothing jacket bomber outerwear zip"),
+    ("1611312449408-fcece27cdbb7", "denim jacket on a hanger", "fashion clothing jacket denim outerwear"),
+    ("1542272604-787c3835535d", "stack of folded jeans", "fashion clothing jeans denim pants trousers"),
+    ("1624378439575-d8705ad7ae80", "dark work pants", "fashion clothing pants trousers cargo jeans utility"),
+    ("1594633312681-425c7b97ccd1", "pink cargo joggers", "fashion clothing pants joggers cargo trousers track"),
+    ("1617137968427-85924c800a22", "man in a navy suit", "fashion clothing suit menswear formal blazer"),
+    ("1572804013309-59a88b7e92f1", "red patterned dress", "fashion clothing dress women"),
+    ("1595777457583-95e059d581b8", "flowing red gown", "fashion clothing dress gown women"),
+    ("1588850561407-ed78c282e89b", "white baseball cap", "accessories cap hat baseball"),
+    ("1576871337632-b9aef4c17ab9", "knit beanies", "accessories beanie hat winter knit"),
+    ("1599643478518-a784e5dc4c8f", "layered gold chain necklaces", "accessories jewelry necklace chain pendant"),
+    ("1515562141207-7a88fb7ce338", "pearl necklace in a box", "accessories jewelry necklace pearl"),
+    ("1611591437281-460bfbe1220a", "rose gold bracelet", "accessories jewelry bracelet"),
+    ("1548036328-c9fa89d128fa", "black quilted chain bag", "accessories bags handbag crossbody purse"),
+    ("1590874103328-eac38a683ce7", "orange woven handbag", "accessories bags handbag tote purse"),
+    ("1523170335258-f5ed11844a49", "steel diver watch", "accessories watch wristwatch men"),
+    ("1524592094714-0f0654e20314", "minimal leather watch in hand", "accessories watch wristwatch"),
+    ("1595950653106-6c9ebd614d3a", "pastel sneakers", "shoes sneakers footwear"),
     ("1523275335684-37898b6baf30", "minimal white watch", "accessories watch"),
     ("1585386959984-a4155224a1ad", "perfume bottle", "beauty perfume fragrance"),
     ("1596462502278-27bfdc403348", "makeup brushes and cosmetics", "beauty cosmetics makeup"),
@@ -192,11 +221,22 @@ _GENERIC = {"with", "and", "the", "for", "from", "into", "onto", "over", "under"
             "minimalist", "modern", "sleek", "clean", "bright", "dark", "light", "black", "white", "grey", "gray",
             "tan", "matte", "soft", "warm", "cozy", "premium", "luxury", "elegant", "stylish", "beautiful", "natural",
             "wooden", "wood", "leather", "top", "view", "shot", "photo", "image", "style", "aesthetic", "setup",
-            "hands", "person", "people", "background", "scene", "flat", "lay"}
+            "hands", "person", "people", "background", "scene", "flat", "lay", "shop", "store", "collection",
+            "edition", "new", "featured", "item", "product", "products"}
+
+
+# product words -> the tag used in PHOTOS (plurals and common synonyms)
+_SYNONYMS = {"hoodies": "hoodie", "hoody": "hoodie", "fleeces": "fleece", "tees": "tee", "shirts": "tshirt",
+             "shirt": "tshirt", "tshirts": "tshirt", "sweatshirts": "sweatshirt", "sweaters": "sweater",
+             "jackets": "jacket", "zip": "jacket", "pant": "pants", "trouser": "trousers", "cargos": "cargo",
+             "jogger": "joggers", "trackpants": "track", "caps": "cap", "hats": "hat", "beanies": "beanie",
+             "necklaces": "necklace", "chains": "chain", "bracelets": "bracelet", "bag": "bags", "handbags": "handbag",
+             "backpacks": "backpack", "watches": "watch", "sneaker": "sneakers", "shoe": "shoes", "dresses": "dress",
+             "jewellery": "jewelry", "denims": "denim"}
 
 
 def _ranked(query: str) -> List[tuple]:
-    words = [w for w in re.findall(r"[a-z]+", (query or "").lower()) if len(w) > 2]
+    words = [_SYNONYMS.get(w, w) for w in re.findall(r"[a-z]+", (query or "").lower()) if len(w) > 2]
     core = [w for w in words if w not in _GENERIC]
     words = core or words
     scored = []

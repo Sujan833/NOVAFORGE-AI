@@ -126,3 +126,20 @@ def test_status_reports_suspended(monkeypatch):
     monkeypatch.setattr(c, "_req", lambda m, p, **k: {"suspended": "suspended", "serviceDetails": {"url": "https://a.onrender.com"}}
                         if p == "/services/srv-1" else {"status": "live"})
     assert c.status("srv-1", "dep-1")["status"] == "suspended"
+
+
+def test_push_network_error_is_reported_without_the_token(store, monkeypatch, tmp_path):
+    """An unexpected failure (network, timeout) gives a readable reason, not 'Internal server error'."""
+    from app import create_app
+    from conftest import FakeEngine
+    import requests
+    c = create_app(engine=FakeEngine([], configured=False), store=store).test_client()
+    name = c.post("/api/generate", json={"projectName": "Push Me", "description": "A bakery", "mode": "studio"}).get_json()["projectName"]
+
+    def boom(*a, **k):
+        raise requests.ConnectionError("connection reset while using gho_SECRET123")
+    monkeypatch.setattr(deployer.requests, "get", boom)
+    r = c.post("/api/push-github", json={"projectName": name, "githubUsername": "me", "repoName": "x",
+                                         "token": "gho_SECRET123"})
+    d = r.get_json()
+    assert r.status_code == 502 and "ConnectionError" in d["error"] and "gho_SECRET123" not in d["error"]
