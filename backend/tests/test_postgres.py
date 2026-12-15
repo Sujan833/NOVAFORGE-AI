@@ -74,3 +74,33 @@ def test_project_files_on_postgres(fresh_url, monkeypatch, tmp_path):
     assert filestore.restore_all(tmp_path / "root") == 1
     assert (pdir / "index.html").read_text(encoding="utf-8") == "<h1>hi</h1>"
     assert (pdir / ".history" / "v1" / "index.html").exists() and not (pdir / "database.db").exists()
+
+
+def test_build_job_on_postgres_with_sign_in(fresh_url, monkeypatch, tmp_path):
+    """The hosted setup end to end: sign-in on, everything in PostgreSQL, a background build job."""
+    import time
+    import accounts
+    from config import Config
+    from storage import SQLStore
+    from conftest import FakeEngine
+    monkeypatch.setattr(Config, "DATABASE_URL", fresh_url)
+    monkeypatch.setattr(Config, "FILES_IN_DB", True)
+    monkeypatch.setattr(Config, "BEHIND_PROXY", True)
+    monkeypatch.setattr(Config, "FIREBASE_PROJECT_ID", "novaforge-test")
+    monkeypatch.setattr(Config, "FIREBASE_API_KEY", "AIzaTestKeyForFirebase1234567")
+    user = {"uid": "u1", "email": "a@example.com", "name": "A", "picture": "", "emailVerified": True,
+            "provider": "google.com"}
+    monkeypatch.setattr(accounts, "verify_token", lambda tok: dict(user))
+    from app import create_app
+    c = create_app(engine=FakeEngine([], configured=False), store=SQLStore(url=fresh_url)).test_client()
+    hdr = {"Authorization": "Bearer t", "X-Forwarded-For": "203.0.113.5"}
+    r = c.post("/api/generate/start", headers=hdr, json={"projectName": "Cafe", "description": "A coffee shop"})
+    assert r.status_code == 200, r.get_json()
+    jid = r.get_json()["jobId"]
+    for _ in range(240):
+        d = c.get(f"/api/generate/jobs/{jid}", headers=hdr).get_json()
+        if d["status"] != "running":
+            break
+        time.sleep(0.5)
+    assert d["status"] == "done", (d.get("error"), d.get("log"))
+    assert [p["name"] for p in c.get("/api/projects", headers=hdr).get_json()["projects"]] == ["Cafe"]

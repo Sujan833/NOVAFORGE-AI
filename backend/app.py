@@ -190,7 +190,11 @@ def create_app(engine: GeminiEngine = None, store=None) -> Flask:
         if isinstance(e, HTTPException):
             return jsonify(success=False, error=e.description), e.code
         traceback.print_exc()
-        return jsonify(success=False, error="Internal server error"), 500
+        msg = "Internal server error"
+        if is_admin() or not Config.BEHIND_PROXY:
+            # the owner sees what broke (on a public server other users still get the generic text)
+            msg += f": {type(e).__name__}: {str(e)[:300]}"
+        return jsonify(success=False, error=msg), 500
 
     def body() -> dict:
         data = request.get_json(silent=True)
@@ -303,7 +307,7 @@ def create_app(engine: GeminiEngine = None, store=None) -> Flask:
     def get_ai_settings():
         return jsonify(success=True, provider=engine.provider, model=engine.model_name,
                        configured=engine.configured, maskedKey=engine.masked_key(),
-                       providers=["gemini", "openrouter"])
+                       providers=["gemini", "openrouter"], hosted=bool(Config.BEHIND_PROXY))
 
     @app.route("/api/settings/ai", methods=["POST"])
     def set_ai_settings():
@@ -322,24 +326,35 @@ def create_app(engine: GeminiEngine = None, store=None) -> Flask:
         if not test.get("ok"):
             return jsonify(success=False, error="Key test failed: " + str(test.get("error", ""))[:300]), 400
         engine.activate(provider, candidate)
-        saved = False
-        if data.get("remember", True):
+        saved, note = False, ""
+        env_name = "OPENROUTER_API_KEY" if provider == "openrouter" else "GEMINI_API_KEY"
+        if Config.BEHIND_PROXY:
+            # hosted (Render, a VM): the server's disk is not the place for secrets and may be wiped
+            note = (f"The key is active now. To keep it after the server restarts, set {env_name} in your "
+                    "host's environment settings (Render: service > Environment).")
+        elif data.get("remember", True):
             from settings_store import save_env
-            env_name = "OPENROUTER_API_KEY" if provider == "openrouter" else "GEMINI_API_KEY"
             updates = {env_name: key, "AI_PROVIDER": provider}
             if model:
                 updates["OPENROUTER_MODEL" if provider == "openrouter" else "GEMINI_MODEL"] = model
-            save_env(updates)
-            saved = True
-        return jsonify(success=True, provider=provider, model=candidate.model_name, saved=saved,
+            try:
+                save_env(updates)
+                saved = True
+            except OSError as exc:
+                note = f"The key is active now but could not be saved to backend/.env ({exc.strerror})."
+        return jsonify(success=True, provider=provider, model=candidate.model_name, saved=saved, note=note,
                        maskedKey=engine.masked_key(), latencyMs=test.get("latencyMs"))
 
     @app.route("/api/settings/ai", methods=["DELETE"])
     def clear_ai_settings():
         if not _local_or_token():
             return jsonify(success=False, error="API keys can only be changed from this computer"), 403
-        from settings_store import save_env
-        save_env({"GEMINI_API_KEY": "", "OPENROUTER_API_KEY": "", "AI_PROVIDER": ""})
+        if not Config.BEHIND_PROXY:
+            from settings_store import save_env
+            try:
+                save_env({"GEMINI_API_KEY": "", "OPENROUTER_API_KEY": "", "AI_PROVIDER": ""})
+            except OSError:
+                pass
         engine.activate("gemini", GeminiEngine(api_key=""))
         return jsonify(success=True)
 

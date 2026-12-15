@@ -275,6 +275,9 @@ document.addEventListener('DOMContentLoaded', () => {
   async function loadKeySettings() {
     try {
       const d = await (await fetch(`${GENERATOR_API}/api/settings/ai`)).json();
+      if (!d.success) { apiKeyCurrent.textContent = 'Could not read the AI settings: ' + (d.error || 'unknown error'); return; }
+      const remember = document.getElementById('apiRemember');
+      if (remember && remember.parentElement) remember.parentElement.hidden = !!d.hosted;  // hosted: key lives in the host's environment
       const name = d.provider === 'openrouter' ? 'OpenRouter' : 'Google Gemini';
       apiKeyCurrent.innerHTML = d.configured
         ? `Active: <strong>${escapeHtml(name)}</strong> · model <code>${escapeHtml(d.model || '-')}</code> · key <code>${escapeHtml(d.maskedKey || '')}</code>`
@@ -324,11 +327,11 @@ document.addEventListener('DOMContentLoaded', () => {
       const d = await res.json();
       if (!d.success) throw new Error(d.error || `HTTP ${res.status}`);
       apiKeyInput.value = '';
-      setKeyMessage(`Connected to ${d.provider === 'openrouter' ? 'OpenRouter' : 'Gemini'} (${d.model}, ${d.latencyMs} ms)${d.saved ? ' and saved.' : '.'}`, 'success');
+      setKeyMessage(`Connected to ${d.provider === 'openrouter' ? 'OpenRouter' : 'Gemini'} (${d.model}, ${d.latencyMs} ms)${d.saved ? ' and saved.' : '.'}${d.note ? ' ' + d.note : ''}`, 'success');
       notify('AI key connected', 'success');
       loadKeySettings();
       refreshAiStatus();
-      setTimeout(closeApiKeyModal, 1200);
+      if (!d.note) setTimeout(closeApiKeyModal, 1200);
     } catch (err) {
       setKeyMessage(err.message, 'error');
     } finally {

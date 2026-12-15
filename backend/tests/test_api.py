@@ -179,3 +179,26 @@ def test_ai_errors_are_explained():
     assert classify_ai_error("429 RESOURCE_EXHAUSTED", "gemini")["kind"] == "rate_limit"
     assert classify_ai_error("400 API key not valid")["kind"] == "invalid_key"
     assert classify_ai_error("503 UNAVAILABLE")["kind"] == "overloaded"
+
+
+def test_ai_key_on_hosted_server_is_not_written_to_disk(client, monkeypatch, tmp_path):
+    """On Render/a VM the key is used right away and the admin is told to put it in the host's environment."""
+    import settings_store
+    from ai_engine import EngineManager
+    env = tmp_path / ".env"
+    monkeypatch.setattr(settings_store, "ENV_PATH", env)
+    monkeypatch.setattr(Config, "BEHIND_PROXY", True)
+    monkeypatch.setattr(Config, "API_TOKEN", "tok")
+
+    def fake_configure(self, provider, key, model=None):
+        fe = FakeEngine([GOOD_HTML])
+        fe.api_key = key
+        return provider, fe
+
+    monkeypatch.setattr(EngineManager, "configure", fake_configure)
+    hdr = {"X-API-Key": "tok"}
+    d = client.post("/api/settings/ai", headers=hdr, json={"apiKey": "AIzaHostedKey123456", "provider": "gemini"}).get_json()
+    assert d["success"] and not d["saved"] and "GEMINI_API_KEY" in d["note"] and not env.exists()
+    s = client.get("/api/settings/ai", headers=hdr).get_json()
+    assert s["configured"] and s["hosted"]
+    assert client.delete("/api/settings/ai", headers=hdr).get_json()["success"] and not env.exists()

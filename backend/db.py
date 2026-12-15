@@ -31,8 +31,13 @@ class Database:
     def connect(self):
         if self.pg:
             # pooled: a remote database (Neon, ...) would otherwise pay a TLS handshake on every query
-            with _pool(self.url).connection() as conn:  # commits on success, rolls back on error
-                yield _Conn(conn, True)
+            from psycopg_pool import PoolTimeout
+            try:
+                with _pool(self.url).connection() as conn:  # commits on success, rolls back on error
+                    yield _Conn(conn, True)
+            except PoolTimeout as exc:
+                raise RuntimeError("Could not connect to the database (DATABASE_URL) within 20 seconds. Check "
+                                   "that the Neon/PostgreSQL database is running and the URL is right.") from exc
         else:
             conn = sqlite3.connect(self.sqlite_path, timeout=10)
             conn.row_factory = sqlite3.Row
@@ -58,7 +63,11 @@ def _pool(url):
             from psycopg_pool import ConnectionPool
             _pools[url] = ConnectionPool(url, min_size=0, max_size=5, max_idle=240, timeout=20, open=True,
                                          check=ConnectionPool.check_connection,
-                                         kwargs={"row_factory": dict_row, "connect_timeout": 10})
+                                         # prepare_threshold=None: no server-side prepared statements, which
+                                         # connection poolers (Neon's "-pooler" URL, PgBouncer) can mix up
+                                         kwargs={"row_factory": dict_row, "connect_timeout": 10,
+                                                 "prepare_threshold": None, "keepalives": 1,
+                                                 "keepalives_idle": 30})
         return _pools[url]
 
 
