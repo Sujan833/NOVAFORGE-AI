@@ -190,6 +190,9 @@ def create_app(engine: GeminiEngine = None, store=None) -> Flask:
         if isinstance(e, HTTPException):
             return jsonify(success=False, error=e.description), e.code
         traceback.print_exc()
+        from db import DatabaseUnavailable
+        if isinstance(e, DatabaseUnavailable):
+            return jsonify(success=False, error=str(e)), 503
         msg = "Internal server error"
         if is_admin() or not Config.BEHIND_PROXY:
             # the owner sees what broke (on a public server other users still get the generic text)

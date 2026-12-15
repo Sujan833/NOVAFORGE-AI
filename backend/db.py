@@ -5,6 +5,7 @@ Code writes SQL once with `?` placeholders; for PostgreSQL they become `%s`. Row
 
 import sqlite3
 import threading
+import time
 from contextlib import contextmanager
 
 from config import Config
@@ -30,14 +31,12 @@ class Database:
     @contextmanager
     def connect(self):
         if self.pg:
-            # pooled: a remote database (Neon, ...) would otherwise pay a TLS handshake on every query
-            from psycopg_pool import PoolTimeout
+            conn = _pg_connect(self.url)
             try:
-                with _pool(self.url).connection() as conn:  # commits on success, rolls back on error
+                with conn.transaction():  # commits on success, rolls back on error
                     yield _Conn(conn, True)
-            except PoolTimeout as exc:
-                raise RuntimeError("Could not connect to the database (DATABASE_URL) within 20 seconds. Check "
-                                   "that the Neon/PostgreSQL database is running and the URL is right.") from exc
+            finally:
+                conn.close()
         else:
             conn = sqlite3.connect(self.sqlite_path, timeout=10)
             conn.row_factory = sqlite3.Row
@@ -52,23 +51,30 @@ class Database:
             c.script(pg_sql if self.pg else sqlite_sql)
 
 
-_pools = {}
-_pools_lock = threading.Lock()
+class DatabaseUnavailable(RuntimeError):
+    """The PostgreSQL server could not be reached. The message is safe to show to users."""
 
 
-def _pool(url):
-    with _pools_lock:
-        if url not in _pools:
-            from psycopg.rows import dict_row
-            from psycopg_pool import ConnectionPool
-            _pools[url] = ConnectionPool(url, min_size=0, max_size=5, max_idle=240, timeout=20, open=True,
-                                         check=ConnectionPool.check_connection,
-                                         # prepare_threshold=None: no server-side prepared statements, which
-                                         # connection poolers (Neon's "-pooler" URL, PgBouncer) can mix up
-                                         kwargs={"row_factory": dict_row, "connect_timeout": 10,
-                                                 "prepare_threshold": None, "keepalives": 1,
-                                                 "keepalives_idle": 30})
-        return _pools[url]
+def _pg_connect(url):
+    """A fresh connection for each unit of work, retried while a serverless database (Neon) wakes up.
+
+    No connection pool on purpose: a pool kept handing out connections that the database had already
+    dropped (Neon suspends idle computes) and then timed out, which broke builds and Push to GitHub.
+    """
+    import psycopg
+    from psycopg.rows import dict_row
+    last = None
+    for attempt in range(3):
+        try:
+            # prepare_threshold=None: no server-side prepared statements (Neon "-pooler" / PgBouncer safe)
+            return psycopg.connect(url, row_factory=dict_row, connect_timeout=10, prepare_threshold=None,
+                                   autocommit=True, keepalives=1, keepalives_idle=30)
+        except psycopg.OperationalError as exc:
+            last = exc
+            time.sleep(1 + attempt * 2)
+    reason = " ".join(str(last).split())[:200]
+    raise DatabaseUnavailable("The database is not reachable right now. Please try again in a minute. "
+                              f"(PostgreSQL: {reason})") from last
 
 
 class _Conn:

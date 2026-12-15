@@ -202,3 +202,15 @@ def test_ai_key_on_hosted_server_is_not_written_to_disk(client, monkeypatch, tmp
     s = client.get("/api/settings/ai", headers=hdr).get_json()
     assert s["configured"] and s["hosted"]
     assert client.delete("/api/settings/ai", headers=hdr).get_json()["success"] and not env.exists()
+
+
+def test_database_outage_is_explained(client, monkeypatch):
+    """A database that cannot be reached gives a readable 503, not 'Internal server error'."""
+    from db import DatabaseUnavailable
+    store = client.application.extensions["novaforge"]["store"]
+
+    def down(*a, **k):
+        raise DatabaseUnavailable("The database is not reachable right now. Please try again in a minute.")
+    monkeypatch.setattr(store, "list_projects", down)
+    r = client.get("/api/projects")
+    assert r.status_code == 503 and "not reachable" in r.get_json()["error"]
