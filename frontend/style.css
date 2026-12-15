@@ -494,3 +494,16 @@ body.nf-preview-open { overflow: hidden; }
 .gh-signin[hidden] { display: none; }
 .gh-signin.connected .gh-signin-btn { display: none; }
 .link-btn { background: none; border: 0; padding: 0; color: var(--accent, #8b7bff); cursor: pointer; font-size: 0.8rem; text-decoration: underline; }
+
+/* Live build progress */
+.build-steps { list-style: none; margin: 1.25rem auto 0; padding: 0; text-align: left; display: grid; gap: 0.45rem; min-width: 260px; }
+.build-steps[hidden] { display: none; }
+.build-steps li { display: flex; align-items: center; gap: 0.6rem; font-size: 0.9rem; color: var(--text-3); }
+.build-steps li .dot { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--border-strong); display: inline-flex;
+  align-items: center; justify-content: center; font-size: 0.65rem; flex: none; }
+.build-steps li.done { color: var(--text-2); }
+.build-steps li.done .dot { background: var(--accent); border-color: var(--accent); color: #0b1020; }
+.build-steps li.active { color: var(--text); font-weight: 600; }
+.build-steps li.active .dot { border-color: var(--accent); border-top-color: transparent; animation: nf-spin 0.8s linear infinite; }
+@keyframes nf-spin { to { transform: rotate(360deg); } }
+#generateBtn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

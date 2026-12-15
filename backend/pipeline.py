@@ -213,6 +213,7 @@ class GenerationPipeline:
             gen = self.generate_html(req, log)
             page, css, js = val.split_document(gen["html"])
             plan = gen["plan"]
+            log.append("Adding the database and API: " + ", ".join(req.features or ["Flask server"]))
             backend_code = bg.generate_backend_code(req.project_name, req.project_type, req.features,
                                                     seed_items=(plan or {}).get("items"))
             files = {
@@ -227,7 +228,9 @@ class GenerationPipeline:
             }
             # final validation includes the backend compile check
             report = val.validate(gen["html"], backend_code=backend_code, uses_backend=True, site_type=plan["type"], features=req.requested_features, request=req.description)
+            log.append("Saving project files")
             pdir = pw.write_project(req.safe_name, files)
+            log.append("Running functional tests on the API and pages")
             functional = pw.functional_check(pdir, req.features)
             log.append("Functional check " + ("passed" if functional["ok"] else "FAILED"))
 

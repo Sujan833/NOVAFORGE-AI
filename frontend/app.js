@@ -810,11 +810,15 @@ ${html}
     if (mode === "feature") {
       agentBtn.textContent = lock ? "🤖 Updating..." : "🤖 Copilot";
     } else {
-      generateBtn.textContent = lock ? "⏳ Analysing, building & self-reviewing…" : "✨ Generate Website";
+      generateBtn.textContent = lock ? "⏳ Initializing…" : "✨ Generate Website";
       if (outputPanel) outputPanel.classList.toggle('is-loading', lock);
       const empty = document.getElementById('outputEmpty');
-      if (empty && lock) empty.querySelector('h4').textContent = 'Building your project…';
-      if (empty && !lock) empty.querySelector('h4').textContent = 'Your project will appear here';
+      if (empty && lock) { empty.querySelector('h4').textContent = 'Building your project…'; empty.querySelector('p').textContent = 'Initializing the build…'; renderBuildSteps(0); }
+      if (empty && !lock) {
+        empty.querySelector('h4').textContent = 'Your project will appear here';
+        empty.querySelector('p').innerHTML = 'Fill in the brief and click <strong>Generate Website</strong>.';
+        const ol = document.getElementById('buildSteps'); if (ol) ol.hidden = true;
+      }
     }
   }
 
@@ -882,6 +886,67 @@ ${html}
     }
   }
 
+  // Live build progress: the server's pipeline log is mapped to friendly steps.
+  const BUILD_STEPS = [
+    { title: 'Initializing the build', short: 'Initializing' },
+    { title: 'Understanding your request', short: 'Analysing' },
+    { title: 'Planning pages, design and content', short: 'Planning' },
+    { title: 'Writing the website with AI', short: 'Writing code' },
+    { title: 'Self-review and polish', short: 'Reviewing' },
+    { title: 'Quality checks and fixes', short: 'Checking quality' },
+    { title: 'Adding the database and API', short: 'Adding database' },
+    { title: 'Saving project files', short: 'Saving files' },
+    { title: 'Testing the API and pages', short: 'Testing' },
+  ];
+  function buildProgress(log) {
+    let current = 0, detail = 'Starting the build server…';
+    for (const line of log) {
+      const l = String(line);
+      if (/^Requirements:/.test(l)) {
+        current = Math.max(current, 2);
+        const f = (l.match(/features=\[(.*)\]/) || [])[1];
+        detail = 'Request understood' + (f ? ' · features: ' + f.replace(/'/g, '') : '');
+      } else if (/^AI content plan|^AI planning unavailable/.test(l)) {
+        current = Math.max(current, 2); detail = /received/.test(l) ? 'AI plan received' : 'Using the built-in content plan';
+      } else if (/^Plan:/.test(l)) {
+        current = Math.max(current, 3);
+        const niche = (l.match(/niche=([^,]+)/) || [])[1], vibe = (l.match(/vibe=([^,]+)/) || [])[1];
+        detail = `Plan ready${niche ? ' · ' + niche : ''}${vibe ? ' · ' + vibe.replace(/-/g, ' ') + ' style' : ''}. The AI is writing the pages…`;
+      } else if (/ wrote \d+ bytes/.test(l)) {
+        current = Math.max(current, 4);
+        const sc = (l.match(/checks ([\d.]+)%/) || [])[1];
+        detail = `First version written${sc ? ' · quality score ' + sc + '%' : ''}. Reviewing it…`;
+      } else if (/^Self-review|^Skipping self-review/.test(l)) {
+        current = Math.max(current, 5); detail = /applied/.test(l) ? 'Review applied improvements' : 'Review done';
+      } else if (/^Refining|^Iteration|^Stopping refinement/.test(l)) {
+        current = Math.max(current, 5); detail = 'Fixing what the automatic checks found…';
+      } else if (/^Built with the offline studio/.test(l)) {
+        current = Math.max(current, 5); detail = 'Built with the offline studio engine' + (/unavailable/.test(l) ? ' (AI unavailable)' : '');
+      } else if (/^Rule-based fixes|^AI output still failing/.test(l)) {
+        current = Math.max(current, 5); detail = 'Applying final fixes (images, mobile layout, safety)';
+      } else if (/^AI unavailable/.test(l)) {
+        detail = 'The AI did not answer; switching to the backup engine';
+      } else if (/^Adding the database/.test(l)) {
+        current = Math.max(current, 6); detail = l.replace('Adding the database and API: ', 'Database + API: ');
+      } else if (/^Saving project files/.test(l)) {
+        current = Math.max(current, 7); detail = 'Writing index.html, style.css, app.js, server.py…';
+      } else if (/^Running functional tests/.test(l)) {
+        current = Math.max(current, 8); detail = 'Starting the generated server and testing its API…';
+      } else if (/^Functional check/.test(l)) {
+        current = 8; detail = /passed/.test(l) ? 'All tests passed. Opening the preview…' : 'Some tests failed; opening the preview…';
+      }
+    }
+    if (!log.length) current = 1, detail = 'Reading your description and features…';
+    return { current, detail };
+  }
+  function renderBuildSteps(current) {
+    const ol = document.getElementById('buildSteps');
+    if (!ol) return;
+    ol.hidden = current < 0;
+    ol.innerHTML = BUILD_STEPS.map((s, i) =>
+      `<li class="${i < current ? 'done' : i === current ? 'active' : ''}"><span class="dot">${i < current ? '✓' : ''}</span>${escapeHtml(s.title)}</li>`).join('');
+  }
+
   // Poll a generation job until it finishes; shows live progress from the pipeline log.
   async function followJob(jobId) {
     lockUI(true, "generate");
@@ -900,14 +965,16 @@ ${html}
           continue;
         }
         if (data.status === 'missing') throw new Error(data.error);
-        const last = (data.log || []).slice(-1)[0] || 'Starting…';
         const mins = Math.floor((data.elapsed || 0) / 60), secs = (data.elapsed || 0) % 60;
+        const clock = `${mins}:${String(secs).padStart(2, '0')}`;
+        const prog = buildProgress(data.log || []);
         if (status) {
           const h = status.querySelector('h4'), p = status.querySelector('p');
-          if (h) h.textContent = `Building your project… ${mins}:${String(secs).padStart(2, '0')}`;
-          if (p) p.textContent = last;
+          if (h) h.textContent = `Building your project… ${clock}`;
+          if (p) p.textContent = prog.detail;
+          renderBuildSteps(prog.current);
         }
-        generateBtn.textContent = `⏳ ${last.length > 48 ? last.slice(0, 48) + '…' : last}`;
+        generateBtn.textContent = `⏳ ${BUILD_STEPS[prog.current].short}… ${clock}`;
         if (data.status === 'done') { showGenerationResult(data.result); break; }
         if (data.status === 'error') {
           if (data.aiStatus) setAiBanner(Object.assign({ ok: false }, data.aiStatus));

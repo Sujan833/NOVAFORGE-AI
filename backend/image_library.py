@@ -18,7 +18,7 @@ PHOTOS: List[tuple] = [
     ("1486427944299-d1955d23e34d", "row of mint frosted cupcakes", "bakery dessert cupcake sweet"),
     ("1509440159596-0249088772ff", "rustic sourdough bread loaves", "bakery bread loaf"),
     ("1517433670267-08bbd4be890f", "bakery counter full of breads and pastries", "bakery shop interior counter"),
-    ("1555507036-ab1f4038808a", "golden croissants", "bakery croissant pastry breakfast"),
+    ("1555507036-ab1f4038808a", "croissants", "bakery croissant pastry breakfast"),
     ("1558961363-fa8fdf82db35", "chocolate chip cookies", "bakery cookie dessert sweet"),
     ("1578985545062-69928b1d9587", "chocolate drip cake", "bakery cake dessert chocolate"),
     ("1612203985729-70726954388c", "chocolate cupcakes with cream", "bakery cupcake dessert"),
@@ -103,6 +103,35 @@ PHOTOS: List[tuple] = [
     ("1523170335258-f5ed11844a49", "steel diver watch", "accessories watch wristwatch men"),
     ("1524592094714-0f0654e20314", "minimal leather watch in hand", "accessories watch wristwatch"),
     ("1595950653106-6c9ebd614d3a", "pastel sneakers", "shoes sneakers footwear"),
+    # jewellery (checked by eye)
+    ("1605100804763-247f67b3557e", "diamond solitaire ring", "jewelry ring rings diamond solitaire engagement"),
+    ("1603561591411-07134e71a2a9", "pink gemstone ring", "jewelry ring rings gemstone cocktail"),
+    ("1543294001-f7cd5d7fb516", "stacked gold diamond rings", "jewelry ring rings stack band gold"),
+    ("1596944924616-7b38e7cfac36", "hands wearing rings and a bracelet", "jewelry ring rings bracelet model"),
+    ("1535632066927-ab7c9ab60908", "sapphire and diamond drop earrings", "jewelry earrings drop diamond sapphire"),
+    ("1629224316810-9d8805b95e76", "rose gold drop earrings", "jewelry earrings drop dangle"),
+    ("1630019852942-f89202989a59", "blue heart dangle earrings", "jewelry earrings dangle heart"),
+    ("1584302179602-e4c3d3fd629d", "gold hoop earrings on a gift box", "jewelry earrings hoops huggie gift"),
+    ("1617038220319-276d3cfab638", "gold hoops on a shell", "jewelry earrings hoops huggie"),
+    ("1588444837495-c6cfeb53f32d", "diamond heart pendant necklace", "jewelry necklace pendant heart"),
+    ("1599643477877-530eb83abc8e", "emerald pendant necklace", "jewelry necklace pendant gemstone lariat"),
+    ("1506630448388-4e683c67ddb0", "hanging pendant necklaces", "jewelry necklace pendant chain handmade"),
+    ("1611652022419-a9419f74343d", "woman wearing a pearl necklace", "jewelry necklace pearl model"),
+    ("1601121141461-9d6647bca1ed", "traditional gold necklace set", "jewelry necklace set bridal traditional"),
+    ("1573408301185-9146fe634ad0", "diamond tennis bracelet", "jewelry bracelet diamond tennis"),
+    ("1602173574767-37ac01994b2a", "gold chain bracelet", "jewelry bracelet chain cuff"),
+    # books, plants, pets, toys
+    ("1512820790803-83ca734da794", "stack of books", "books book reading bookstore"),
+    ("1544947950-fa07a98d237f", "poetry book on a side table", "books book reading novel"),
+    ("1481627834876-b7833e8f5570", "library aisle of bookshelves", "books bookstore library shelves"),
+    ("1485955900006-10f4d324d411", "succulent in a mint pot", "plants plant succulent pot nursery"),
+    ("1459411552884-841db9b3cc2a", "cactus in a terracotta pot", "plants plant cactus pot"),
+    ("1416879595882-3373a0480b5b", "gardening trowel and soil", "plants gardening garden soil tools"),
+    ("1517849845537-4d257902454a", "pug in a knit sweater", "pets pet dog puppy"),
+    ("1583337130417-3346a1be7dee", "french bulldog in a hoodie", "pets pet dog clothes"),
+    ("1514888286974-6c03e2ca1dba", "black and white cat", "pets pet cat kitten"),
+    ("1558060370-d644479cb6f7", "colourful toy collection", "toys toy kids collectibles"),
+    ("1596461404969-9ae70f2830c1", "wooden toy train set", "toys toy kids wooden train"),
     ("1523275335684-37898b6baf30", "minimal white watch", "accessories watch"),
     ("1585386959984-a4155224a1ad", "perfume bottle", "beauty perfume fragrance"),
     ("1596462502278-27bfdc403348", "makeup brushes and cosmetics", "beauty cosmetics makeup"),
@@ -232,7 +261,11 @@ _SYNONYMS = {"hoodies": "hoodie", "hoody": "hoodie", "fleeces": "fleece", "tees"
              "jogger": "joggers", "trackpants": "track", "caps": "cap", "hats": "hat", "beanies": "beanie",
              "necklaces": "necklace", "chains": "chain", "bracelets": "bracelet", "bag": "bags", "handbags": "handbag",
              "backpacks": "backpack", "watches": "watch", "sneaker": "sneakers", "shoe": "shoes", "dresses": "dress",
-             "jewellery": "jewelry", "denims": "denim"}
+             "jewellery": "jewelry", "jewelery": "jewelry", "denims": "denim", "earring": "earrings",
+             "hoop": "hoops", "huggies": "huggie", "pendants": "pendant", "cuffs": "cuff", "studs": "earrings",
+             "stud": "earrings", "solitaires": "solitaire", "book": "books", "novels": "novel", "plant": "plants",
+             "succulents": "succulent", "cacti": "cactus", "dogs": "dog", "cats": "cat", "puppies": "puppy",
+             "toy": "toys"}
 
 
 def _ranked(query: str) -> List[tuple]:
@@ -241,14 +274,16 @@ def _ranked(query: str) -> List[tuple]:
     words = core or words
     scored = []
     for pid, desc, tags in PHOTOS:
-        hay = f"{tags} {desc}".lower().split()
+        tag_words = tags.lower().split()
+        desc_words = set(re.findall(r"[a-z]+", desc.lower()))
         score = 0
         for w in words:
-            for t in hay:
-                if t == w:
-                    score += 3
-                elif (t.startswith(w) or w.startswith(t)) and len(t) > 3 and len(w) > 3:
-                    score += 1
+            if w in tag_words:
+                score += 3
+            elif w in desc_words:
+                score += 2
+            elif any((t.startswith(w) or w.startswith(t)) and len(t) > 4 and len(w) > 4 for t in tag_words):
+                score += 1  # loose word-form match on tags only ("golden" never matches a croissant)
         if score:
             scored.append((score, pid, desc))
     scored.sort(key=lambda s: -s[0])
@@ -269,7 +304,12 @@ def pick(query: str, used: Optional[set] = None, fallback: str = "work") -> Dict
     one, so an "iced latte" never ends up showing a plated dinner.
     """
     used = used if used is not None else set()
-    ranked = _ranked(query) or _ranked(fallback) or [(1, PHOTOS[0][0], PHOTOS[0][1])]
+    ranked = _ranked(query)
+    if not ranked or ranked[0][0] < 3:
+        # nothing really matches the item: use the store's own topic, and never a random photo
+        ranked = _ranked(fallback) if fallback else []
+        if not ranked or ranked[0][0] < 3:
+            return placeholder(query)
     top = ranked[0][0]
     choice = next(((sc, pid, d) for sc, pid, d in ranked if pid not in used and sc >= top * 0.6), None)
     if choice is None:
@@ -277,6 +317,18 @@ def pick(query: str, used: Optional[set] = None, fallback: str = "work") -> Dict
     _, pid, desc = choice
     used.add(pid)
     return {"id": pid, "alt": desc, "url": url(pid)}
+
+
+def placeholder(label: str) -> Dict:
+    """A neutral gradient card (inline SVG) for items no photo fits: better than a wrong picture."""
+    import html
+    from urllib.parse import quote
+    text = html.escape(" ".join((label or "").split()[:4])[:40] or "Photo coming soon")
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="900" height="675" viewBox="0 0 900 675">'
+           '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e9e4dc"/>'
+           '<stop offset="1" stop-color="#cfc6b8"/></linearGradient></defs><rect width="900" height="675" fill="url(#g)"/>'
+           f'<text x="450" y="350" font-family="Georgia,serif" font-size="40" fill="#5b5247" text-anchor="middle">{text}</text></svg>')
+    return {"id": "placeholder", "alt": label or "Photo coming soon", "url": "data:image/svg+xml;utf8," + quote(svg)}
 
 
 def catalog_for_prompt(categories: List[str], per_category: int = 10) -> str:
