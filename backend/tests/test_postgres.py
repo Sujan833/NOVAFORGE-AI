@@ -55,3 +55,22 @@ def test_account_store_on_postgres(fresh_url):
     a.add_usage("u1", "build")
     a.add_usage("u1", "build")
     assert a.usage("u1", "build") == 2 and a.usage("u1", "copilot") == 0
+
+
+def test_project_files_on_postgres(fresh_url, monkeypatch, tmp_path):
+    from config import Config
+    import filestore
+    monkeypatch.setattr(Config, "DATABASE_URL", fresh_url)
+    monkeypatch.setattr(Config, "FILES_IN_DB", True)
+    pdir = tmp_path / "root" / "Shop"
+    (pdir / ".history" / "v1").mkdir(parents=True)
+    (pdir / "index.html").write_text("<h1>hi</h1>", encoding="utf-8")
+    (pdir / ".history" / "v1" / "index.html").write_text("old", encoding="utf-8")
+    (pdir / "database.db").write_bytes(b"skip me")
+    filestore.sync_project("Shop", pdir)
+    import shutil
+    shutil.rmtree(tmp_path / "root")
+    (tmp_path / "root").mkdir()
+    assert filestore.restore_all(tmp_path / "root") == 1
+    assert (pdir / "index.html").read_text(encoding="utf-8") == "<h1>hi</h1>"
+    assert (pdir / ".history" / "v1" / "index.html").exists() and not (pdir / "database.db").exists()

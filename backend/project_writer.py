@@ -38,7 +38,16 @@ def write_project(safe_name: str, files: Dict[str, str]) -> pathlib.Path:
             raise ValueError(f"refusing to write outside project: {rel}")
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
+    _mirror(safe_name, pdir)
     return pdir
+
+
+def _mirror(safe_name, pdir):
+    import filestore
+    try:
+        filestore.sync_project(safe_name, pdir)
+    except Exception as exc:  # never fail a build because the backup copy failed
+        print(f"[filestore] could not save {safe_name} to the database: {str(exc)[:200]}")
 
 
 def read_project(safe_name: str) -> Optional[Dict[str, str]]:
@@ -193,3 +202,4 @@ def functional_check(pdir: pathlib.Path, features) -> dict:
 
 def save_metadata(pdir: pathlib.Path, meta: dict):
     (pdir / "novaforge.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    _mirror(pdir.name, pdir)

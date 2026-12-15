@@ -75,6 +75,9 @@ def create_app(engine: GeminiEngine = None, store=None) -> Flask:
 
     Config.GENERATED_ROOT.mkdir(parents=True, exist_ok=True)
     Config.DEPLOY_TARGET.mkdir(parents=True, exist_ok=True)
+    import filestore
+    if filestore.enabled():
+        print(f"[filestore] restored {filestore.restore_all(Config.GENERATED_ROOT)} project(s) from the database")
     engine = EngineManager(engine)
     store = store or create_store()
     pipeline = GenerationPipeline(engine, store)
@@ -85,7 +88,14 @@ def create_app(engine: GeminiEngine = None, store=None) -> Flask:
     # ------------------------------------------------------------ security
     @app.before_request
     def require_token():
-        if not Config.API_TOKEN or request.method == "OPTIONS":
+        if request.method == "OPTIONS":
+            return None
+        if (Config.BEHIND_PROXY and not Config.API_TOKEN and not accounts.enabled()
+                and request.path.startswith("/api/") and request.path not in PUBLIC_API):
+            # a public server with no sign-in would let anyone spend the owner's AI key
+            return jsonify(success=False, error="This NovaForge server is not set up yet: add the FIREBASE_* "
+                                                "settings (or NOVAFORGE_API_TOKEN) and restart it."), 503
+        if not Config.API_TOKEN:
             return None
         if request.path.startswith("/api/") and request.path not in PUBLIC_API:
             supplied = request.headers.get("X-API-Key", "")

@@ -125,7 +125,12 @@ Without it, NovaForge runs as a single-user app on your computer, as before.
    Or put `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_PROJECT_ID`, `FIREBASE_APP_ID` and
    `NOVAFORGE_ADMIN_EMAILS` in `backend\.env`.
 
-What you get: sign-in / create account / forgot password / Google, verification emails, a profile (avatar
+**GitHub sign-in (optional)**: on GitHub open **Settings > Developer settings > OAuth Apps > New OAuth App**
+(Homepage URL: your NovaForge address; Authorization callback URL: the one Firebase shows, which looks like
+`https://<project-id>.firebaseapp.com/__/auth/handler`). Copy the Client ID and generate a Client secret, then in
+Firebase **Authentication > Sign-in method > Add new provider > GitHub**, paste both and save.
+
+What you get: sign-in / create account / forgot password / Google / GitHub, verification emails, a profile (avatar
 button, top right) with display name, sign-in method, verified badge, your projects and live sites and today's
 usage, change password and sign out. The server verifies every request's Firebase ID token against Google's
 public keys, stores profiles and project ownership in `accounts.db`, keeps each user's projects private
@@ -134,6 +139,32 @@ applies `DAILY_BUILD_LIMIT` (15) and `DAILY_COPILOT_LIMIT` (60) per user per day
 verify their email before building (`REQUIRE_VERIFIED_EMAIL`).
 
 ## Hosting NovaForge itself (always on)
+
+### Free, no credit card: Render + Neon + UptimeRobot (recommended)
+
+Render's free web service has no card requirement but sleeps after ~15 idle minutes and wipes its disk on
+restart. NovaForge handles that: with `NOVAFORGE_FILES_IN_DB=1` every project (files, Copilot history,
+metadata) is also stored in PostgreSQL and restored on start, and a free uptime monitor keeps it awake.
+
+1. **Database (Neon, free, no card)**: sign up at [neon.com](https://neon.com) with Google, create a project
+   (region: AWS Asia Pacific / Singapore), and copy the **connection string**
+   (`postgresql://...neon.tech/neondb?sslmode=require`).
+2. **App (Render, free, no card)**: sign up at [render.com](https://render.com) with GitHub, then
+   **New > Blueprint**, pick this repo. Render reads `render.yaml` and asks for the values: paste
+   `DATABASE_URL` (from Neon), `GEMINI_API_KEY`, the four `FIREBASE_*` values, your email in
+   `NOVAFORGE_ADMIN_EMAILS`, and `CORS_ORIGINS=https://<service-name>.onrender.com`. Click **Apply**;
+   the first build takes a few minutes.
+3. **Firebase**: Authentication > Settings > Authorized domains > add `<service-name>.onrender.com`.
+4. **Keep it awake (UptimeRobot, free, no card)**: sign up at [uptimerobot.com](https://uptimerobot.com),
+   **Add New Monitor > HTTP(s)**, URL `https://<service-name>.onrender.com/api/health`, interval 5 minutes.
+   One always-on free service fits in Render's 750 free hours a month.
+
+Notes: the server refuses to work until the Firebase values are set (so strangers can't use your Gemini key);
+API keys typed in the UI are not kept on Render, so set them as environment variables in the Render
+dashboard; Neon's free plan holds roughly 0.5-1 GB, which is hundreds of projects; a build that is running
+while Render restarts is lost (start it again).
+
+### Other options
 
 Free web plans sleep when idle, and NovaForge needs a disk for projects. Options:
 
@@ -154,7 +185,7 @@ Free web plans sleep when idle, and NovaForge needs a disk for projects. Options
 - **Docker** (any host): `docker build -t novaforge .` and
   `docker run -d --restart unless-stopped -p 80:8000 -v novaforge-data:/data --env-file backend/.env novaforge`.
 - **Paid, simplest**: Railway Hobby or Render Starter with a disk mounted at `/data` and
-  `NOVAFORGE_DATA_DIR=/data` (`backend/render.yaml` and the `Dockerfile` are ready).
+  `NOVAFORGE_DATA_DIR=/data` (`render.yaml` and the `Dockerfile` are ready).
 
 Always turn on accounts (above) before putting NovaForge on the internet; otherwise anyone with the URL can use
 your AI key.
@@ -164,7 +195,8 @@ your AI key.
 Locally NovaForge uses SQLite files (`novaforge.db`, `accounts.db`). Set
 `DATABASE_URL=postgresql://user:password@host:5432/novaforge` and all of it (user profiles, project
 ownership, daily usage, build history, deployments) is stored in PostgreSQL instead; the tables are created
-automatically. Project files stay in `NOVAFORGE_DATA_DIR`. On a server behind Caddy/nginx set
+automatically. Project files stay in `NOVAFORGE_DATA_DIR`; add `NOVAFORGE_FILES_IN_DB=1` to also keep them in
+the database (for hosts whose disk is wiped on restart). On a server behind Caddy/nginx set
 `NOVAFORGE_BEHIND_PROXY=1` (the install script does) so no visitor is treated as "this computer".
 
 ## Using the app
@@ -215,7 +247,7 @@ automatically. Project files stay in `NOVAFORGE_DATA_DIR`. On a server behind Ca
 
 ```powershell
 cd backend
-.venv\Scripts\python -m pytest -q      # 65 tests (2 PostgreSQL tests run on GitHub Actions)
+.venv\Scripts\python -m pytest -q      # 68 tests (3 PostgreSQL tests run on GitHub Actions)
 python evaluate.py --limit 6      # generates benchmark apps and measures functional accuracy
 ```
 

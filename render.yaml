@@ -1,0 +1,38 @@
+# Hosts the NovaForge builder itself on Render's FREE plan (no credit card needed).
+# Render > New > Blueprint > pick this repo. Data lives in a free Neon PostgreSQL database (DATABASE_URL),
+# because the free plan's disk is wiped on every restart. Keep it awake with a free UptimeRobot monitor
+# on https://<your-service>.onrender.com/api/health every 5 minutes. Full guide: README "Free hosting".
+services:
+  - type: web
+    name: novaforge
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: cd backend && gunicorn wsgi:app --bind 0.0.0.0:$PORT --workers 1 --threads 8 --timeout 600
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: NOVAFORGE_NO_REEXEC
+        value: "1"
+      - key: NOVAFORGE_BEHIND_PROXY
+        value: "1"
+      - key: NOVAFORGE_FILES_IN_DB
+        value: "1"
+      - key: DATABASE_URL          # Neon connection string (postgresql://...?sslmode=require)
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: FIREBASE_API_KEY
+        sync: false
+      - key: FIREBASE_AUTH_DOMAIN
+        sync: false
+      - key: FIREBASE_PROJECT_ID
+        sync: false
+      - key: FIREBASE_APP_ID
+        sync: false
+      - key: NOVAFORGE_ADMIN_EMAILS
+        sync: false
+      - key: CORS_ORIGINS          # https://<your-service>.onrender.com
+        sync: false

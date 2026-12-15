@@ -74,6 +74,7 @@ def undo(safe_name: str) -> dict:
     pw.write_project(safe_name, files)
     label = (last / "label.txt").read_text(encoding="utf-8") if (last / "label.txt").exists() else ""
     shutil.rmtree(last, ignore_errors=True)
+    pw._mirror(safe_name, pw.project_dir(safe_name))
     cur, _ = _load(safe_name)
     return {"success": True, "assistantMessage": f"Undid: {label or 'last change'}",
             "remaining": len(versions) - 1,

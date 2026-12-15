@@ -114,3 +114,12 @@ def test_proxied_requests_are_never_local(store):
     assert via_proxy["canSetup"] is False
     r = c.post("/api/settings/ai", headers={"X-Forwarded-For": "203.0.113.9"}, json={"apiKey": "AIzaX"})
     assert r.status_code == 403
+
+
+def test_public_server_without_sign_in_is_locked(store, monkeypatch):
+    monkeypatch.setattr(Config, "BEHIND_PROXY", True)
+    from app import create_app
+    c = create_app(engine=FakeEngine([], configured=False), store=store).test_client()
+    assert c.get("/api/health").status_code == 200
+    r = c.get("/api/projects")
+    assert r.status_code == 503 and "FIREBASE" in r.get_json()["error"]

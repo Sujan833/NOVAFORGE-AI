@@ -30,14 +30,9 @@ class Database:
     @contextmanager
     def connect(self):
         if self.pg:
-            import psycopg
-            from psycopg.rows import dict_row
-            conn = psycopg.connect(self.url, row_factory=dict_row, connect_timeout=10)
-            try:
-                with conn:  # commits on success, rolls back on error
-                    yield _Conn(conn, True)
-            finally:
-                conn.close()
+            # pooled: a remote database (Neon, ...) would otherwise pay a TLS handshake on every query
+            with _pool(self.url).connection() as conn:  # commits on success, rolls back on error
+                yield _Conn(conn, True)
         else:
             conn = sqlite3.connect(self.sqlite_path, timeout=10)
             conn.row_factory = sqlite3.Row
@@ -50,6 +45,21 @@ class Database:
     def script(self, sqlite_sql: str, pg_sql: str):
         with self.connect() as c:
             c.script(pg_sql if self.pg else sqlite_sql)
+
+
+_pools = {}
+_pools_lock = threading.Lock()
+
+
+def _pool(url):
+    with _pools_lock:
+        if url not in _pools:
+            from psycopg.rows import dict_row
+            from psycopg_pool import ConnectionPool
+            _pools[url] = ConnectionPool(url, min_size=0, max_size=5, max_idle=240, timeout=20, open=True,
+                                         check=ConnectionPool.check_connection,
+                                         kwargs={"row_factory": dict_row, "connect_timeout": 10})
+        return _pools[url]
 
 
 class _Conn:

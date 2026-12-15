@@ -64,6 +64,8 @@ class Config:
     MONGODB_DB = os.getenv("MONGODB_DB", "novaforge")
     # PostgreSQL for everything (profiles, ownership, usage, builds, deployments): postgresql://user:pass@host/db
     DATABASE_URL = (os.getenv("DATABASE_URL") or "").strip()
+    # Also keep generated project files in that database (for hosts whose disk is wiped, e.g. Render free)
+    FILES_IN_DB = _bool("NOVAFORGE_FILES_IN_DB", False)
     SQLITE_PATH = pathlib.Path(os.getenv("SQLITE_PATH") or DATA_DIR / "novaforge.db")
     ACCOUNTS_DB = pathlib.Path(os.getenv("ACCOUNTS_DB") or DATA_DIR / "accounts.db")
 
