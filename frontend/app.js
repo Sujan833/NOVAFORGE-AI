@@ -147,7 +147,9 @@ document.addEventListener('DOMContentLoaded', () => {
       const b = await res.clone().json().catch(() => ({}));
       if (b.authRequired) {
         res = await withToken(true);              // refresh an expired token once
-        if (res.status === 401) window.nfAuth.requireSignIn();
+        // background loads stay quiet for visitors; an action (POST, PUT, DELETE) asks them to sign in
+        const method = String(init.method || 'GET').toUpperCase();
+        if (res.status === 401 && method !== 'GET') window.nfAuth.requireSignIn();
       }
     }
     if (res.status === 401) {
@@ -258,6 +260,30 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
   if (aiStatusEl) aiStatusEl.addEventListener('click', () => refreshAiStatus(true));
+
+  // Visitors can look around; building, editing, saving and publishing need an account.
+  const NEEDS_ACCOUNT = {
+    generateBtn: 'Sign in to generate your website. Your description stays on this page.',
+    agentBtn: 'Sign in to edit your site with Copilot.',
+    pushGithubBtn: 'Sign in to push your project to GitHub.',
+    deployBtn: 'Sign in to deploy your site.',
+    downloadBtn: 'Sign in to download your project.',
+    loadProjectBtn: 'Sign in to open your saved projects.',
+    uploadInput: 'Sign in to upload a project.',
+  };
+  document.addEventListener('click', (e) => {
+    const a = window.nfAuth;
+    if (!a || !a.enabled || a.user) return;
+    const el = e.target.closest && e.target.closest(Object.keys(NEEDS_ACCOUNT).map(id => '#' + id).join(','));
+    if (!el) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    a.requireSignIn(NEEDS_ACCOUNT[el.id]);
+  }, true);
+  window.addEventListener('nf-signed-in', () => {
+    refreshAiStatus();
+    if (typeof refreshProjectList === 'function') refreshProjectList();
+  });
   refreshAiStatus();
 
   // =====================

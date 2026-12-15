@@ -1,4 +1,9 @@
+<p align="center"><img src="frontend/logo.png" alt="NovaForge logo" width="96"></p>
+
 # NovaForge AI: Automated Web Application Builder using LLMs
+
+**Live:** https://novaforge-dqa3.onrender.com · **Author:** [Sujan833](https://github.com/Sujan833) ·
+**Contact:** sujanphani964@gmail.com
 
 NovaForge turns a natural-language description into a complete, deployable web application.
 It follows the pipeline described in the project report (`MAJOR PROJ DOC.pdf`):
@@ -35,10 +40,20 @@ an offline "studio" build (planner + renderer) keeps the builder usable, and the
 - **Copilot**: targeted AI edits in seconds (the AI returns small edits instead of rewriting the page).
 - **Ship it**: Push to GitHub with a GitHub sign-in or a token (creates the repo under that account) and one-click Render deploy
   with live status, a "Live" card with the URL, and automatic resume of suspended services.
-- **Accounts (optional, free)**: sign in with email + password or Google, forgot-password and verification
+- **Accounts (optional, free)**: sign in with email + password, Google or GitHub, forgot-password and verification
   emails, a profile page (name, photo, projects, live sites, today's usage). Each user only sees their own
   projects; daily fair-use limits per user; only admins change the server's AI keys.
 - **Copilot undo**: every Copilot change keeps the previous version (last 20); "Undo last change" restores it.
+- **Open to browse**: visitors land on the home page and docs without an account; NovaForge asks them to sign
+  in only when they generate, edit, download, push, deploy or upload (what they typed stays on the page).
+- **Live build progress**: 9 named stages (understanding, planning, writing, self-review, checks, database and
+  API, saving, testing) with a timer, instead of a spinner.
+- **Automatic model choice**: the best Gemini model that is available right now, with instant fallback when a
+  model is busy, rate-limited, paid-only or slow (see *AI providers and fallbacks*).
+- **Your own database**: each user can connect a free Neon PostgreSQL database in *Profile → My database*; their
+  deployed sites then keep customers, orders and messages across restarts.
+- **Clean interface**: black-and-white theme (dark and light) with green actions, one set of line icons, the
+  Geist typeface and the NovaForge logo.
 
 Every generated project contains:
 
@@ -153,7 +168,9 @@ metadata) is also stored in PostgreSQL and restored on start, and a free uptime 
    **New > Blueprint**, pick this repo. Render reads `render.yaml` and asks for the values: paste
    `DATABASE_URL` (from Neon), `GEMINI_API_KEY`, the four `FIREBASE_*` values, your email in
    `NOVAFORGE_ADMIN_EMAILS`, and `CORS_ORIGINS=https://<service-name>.onrender.com`. Click **Apply**;
-   the first build takes a few minutes.
+   the first build takes a few minutes. `NOVAFORGE_SECRET_KEY` (encrypts users' database links) is generated
+   by the Blueprint; on a service created by hand, add it under Environment with **Generate**, and never change
+   it afterwards.
 3. **Firebase**: Authentication > Settings > Authorized domains > add `<service-name>.onrender.com`.
 4. **Keep it awake (UptimeRobot, free, no card)**: sign up at [uptimerobot.com](https://uptimerobot.com),
    **Add New Monitor > HTTP(s)**, URL `https://<service-name>.onrender.com/api/health`, interval 5 minutes.
@@ -201,11 +218,14 @@ the database (for hosts whose disk is wiped on restart). On a server behind Cadd
 
 ## Using the app
 
+0. Open NovaForge: the home page explains the six-step workflow. Browsing needs no account; click **Sign in**
+   (top right) or just start, and you are asked to sign in when you generate.
 1. **Generate Your Project**: enter project name and description, pick the application type (Auto-detect,
    Restaurant/Café, Online Store, SaaS, Business & Services, Portfolio), generation mode (AI architect or
    instant studio build) and any extra features (Database, Authentication, Admin Dashboard, Contact Form,
    File Upload). Orders/bookings/checkout APIs are added automatically to match the site type. The AI's
-   3-bullet architecture summary appears above the output.
+   3-bullet architecture summary appears above the output. While it builds, the panel shows each stage live
+   (an AI build takes about 2–6 minutes).
 2. Review the **HTML / CSS / JavaScript / Backend** tabs, the live **Preview** and the **Validation** tab
    (validation score, HTML completeness, section integrity, component completeness, backend smoke tests).
 3. **Copilot** applies targeted changes with the active AI (Gemini or OpenRouter); every change is re-validated.
@@ -216,7 +236,8 @@ the database (for hosts whose disk is wiped on restart). On a server behind Cadd
    service from that repo (resuming it if it was suspended) and shows progress until a green **Live** card with
    Open / Copy link / Render dashboard appears. Deploy state survives page reloads. Without GitHub/Render
    credentials, Deploy prepares `backend/deploy_target/` for manual deployment.
-6. **Metrics** shows measured functional accuracy and deployment success rate.
+6. **Profile → My database**: paste a free Neon connection string once; later deploys store your sites' data there.
+7. **Metrics** shows measured functional accuracy and deployment success rate.
 
 ## Your sites' data: each user's own database
 
@@ -255,6 +276,7 @@ own sites.
 | GET | `/api/deploy-status?service_id=&deploy_id=&project=` | Render deploy status (saved with the project) |
 | GET/POST | `/api/auth/config` | public Firebase web config / one-time sign-in setup (this computer or admin) |
 | GET/PUT | `/api/me` | signed-in user's profile and usage; update display name |
+| GET/PUT/DELETE | `/api/me/database` | the user's own database for their sites: status (host only), save + test `{url}`, remove |
 | GET | `/api/projects/<name>/history` | Copilot versions that can be restored |
 | POST | `/api/projects/<name>/undo` | restore the version before the last Copilot change |
 | GET | `/api/metrics` | functional accuracy, average validation metrics, deployment success rate |
@@ -263,7 +285,7 @@ own sites.
 
 ```powershell
 cd backend
-.venv\Scripts\python -m pytest -q      # 68 tests (3 PostgreSQL tests run on GitHub Actions)
+.venv\Scripts\python -m pytest -q      # 79 tests (the PostgreSQL tests run on GitHub Actions)
 python evaluate.py --limit 6      # generates benchmark apps and measures functional accuracy
 ```
 
@@ -275,7 +297,10 @@ frontend is served, its backend API passes the smoke tests, its structure is com
 ## Security notes
 
 - The server binds to `127.0.0.1` with debug off by default; CORS only allows localhost origins.
-- With accounts on, every API call except health needs a valid Firebase ID token (`Authorization: Bearer`).
+- With accounts on, every API call except health needs a valid Firebase ID token (`Authorization: Bearer`);
+  the pages themselves are public, so visitors can read about NovaForge before signing in.
+- Users' database links are checked (public PostgreSQL host, standard port, SSL), stored encrypted with
+  `NOVAFORGE_SECRET_KEY`, shown only as host/database, and passed only to that user's own sites on Render.
   `NOVAFORGE_API_TOKEN` still works as an extra shared secret (`X-API-Key`).
 - The preview iframe is sandboxed without `allow-same-origin`, so generated code cannot read the
   builder's storage. Render keys are kept for the browser tab only (sessionStorage); GitHub tokens are never written to `.git/config`.
@@ -293,8 +318,17 @@ frontend is served, its backend API passes the smoke tests, its structure is com
 
 ### AI providers and fallbacks
 
-Gemini tries `gemini-2.5-flash`, `gemini-3.5-flash`, `gemini-flash-latest`, `gemini-3.5-flash-lite`,
-`gemini-3.1-flash-lite` (override with `GEMINI_MODEL`) with back-off on "high demand" (503) and per-minute rate
-limits, then discovers any other available flash model. Daily quota errors are reported in the UI. OpenRouter
+NovaForge chooses the Gemini model per task:
+
+- **Heavy work** (planning, writing and reviewing the site, Copilot edits): `gemini-3.5-flash` first (the best
+  model that is fast and reliable on the free tier when measured in December 2026), then `gemini-2.5-flash`,
+  the newer `gemini-3.6-flash`, `gemini-3.8-flash`, `gemini-4-hydrogen` and `gemini-flash-latest`.
+  Override with `GEMINI_MODEL`.
+- **Light work** (connection test): `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite` (override with
+  `GEMINI_LIGHT_MODEL`).
+- A model that fails is skipped for a while and the next one is used at once: busy (503) for 3 minutes,
+  too slow or timed out for 15 minutes, per-minute limit for 1 minute, daily quota or paid-only (`limit: 0`)
+  for 6 hours, not found for a day. When newer models free up they are used again automatically. If every
+  listed model fails, NovaForge discovers any other available flash model. OpenRouter
 falls back to the free `openrouter/free` router. With both `GEMINI_API_KEY` and `OPENROUTER_API_KEY` in
 `backend\.env`, the other provider is used automatically when the active one is down.

@@ -8,6 +8,7 @@
     ? window.location.origin : 'http://127.0.0.1:5000';
   const nativeFetch = window.fetch.bind(window);
   let fb = null;       // { auth, mod }
+  let sawSignedOut = false;
   let resolveReady;
   const state = { enabled: false, user: null, profile: null };
   const nfAuth = window.nfAuth = {
@@ -18,7 +19,8 @@
       if (!state.enabled || !fb || !fb.auth.currentUser) return null;
       try { return await fb.auth.currentUser.getIdToken(force); } catch (e) { return null; }
     },
-    requireSignIn() { if (state.enabled) showSignIn(); },
+    // Visitors can browse freely; sign-in is asked for when they use something that needs an account.
+    requireSignIn(reason) { if (state.enabled && !state.user) showSignIn(reason || 'Sign in to continue. What you typed on this page stays here.', true); },
     // "Sign in with GitHub" for pushing projects: a GitHub token with the repo scope, kept in this tab only.
     get canGithub() { return !!(state.enabled && fb && fb.auth.currentUser); },
     githubAccess: (force = false) => githubAccess(force),
@@ -85,7 +87,9 @@
     const css = document.createElement('style');
     css.textContent = `
       .nfa-gate{position:fixed;inset:0;z-index:300;display:grid;place-items:center;padding:1rem;background:radial-gradient(700px 420px at 50% -10%,var(--tint-strong),transparent 70%),var(--bg,#09090b)}
-      .nfa-card{width:min(400px,100%);background:var(--surface-solid,#111114);border:1px solid var(--border,#222);border-radius:14px;box-shadow:var(--shadow-lg);padding:1.75rem}
+      .nfa-close{position:absolute;top:.7rem;right:.7rem;width:30px;height:30px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--text-2);font-size:1.2rem;line-height:1;cursor:pointer}.nfa-close:hover{color:var(--text);background:var(--tint)}
+      .nfa-gate{background:rgba(0,0,0,.62)!important;backdrop-filter:blur(6px)}
+      .nfa-card{position:relative;width:min(400px,100%);background:var(--surface-solid,#111114);border:1px solid var(--border,#222);border-radius:14px;box-shadow:var(--shadow-lg);padding:1.75rem}
       .nfa-brand{display:flex;align-items:center;gap:.6rem;margin-bottom:1.1rem}.nfa-brand b{font-size:1.05rem;font-weight:650;letter-spacing:-.02em}
       .nfa-card h2{margin:.2rem 0 .3rem;font-size:1.4rem;font-weight:600;letter-spacing:-.03em}.nfa-card p.sub{margin:0 0 1.1rem;color:var(--text-2);font-size:.9rem}
       .nfa-field{display:flex;flex-direction:column;gap:.3rem;margin-bottom:.8rem;font-size:.85rem;color:var(--text-2)}
@@ -118,7 +122,10 @@
 
   // ------------------------------------------------------------ sign-in gate
   let mode = 'signin';
-  function showSignIn(message) {
+  let gateReason = '';
+  function showSignIn(message, isReason) {
+    if (isReason) gateReason = message;
+    else if (!message) message = gateReason;
     let gate = $('nfaGate');
     if (!gate) {
       gate = document.createElement('div');
@@ -132,6 +139,7 @@
     const [title, sub] = titles[mode];
     gate.innerHTML = `
       <form class="nfa-card" id="nfaForm" novalidate>
+        <button type="button" class="nfa-close" id="nfaClose" aria-label="Close and keep browsing">&times;</button>
         <div class="nfa-brand">${LOGO}<b>NovaForge</b></div>
         <h2>${title}</h2><p class="sub">${sub}</p>
         ${mode !== 'reset' ? `<button type="button" class="nfa-btn nfa-google" id="nfaGoogle">${GOOGLE_ICON} Continue with Google</button>
@@ -150,6 +158,11 @@
     const msg = (t, cls = 'error') => { const m = $('nfaMsg'); m.textContent = t; m.className = 'nfa-msg ' + cls; };
     if (message) msg(message, 'ok');
     gate.querySelectorAll('[data-mode]').forEach(a => a.addEventListener('click', () => { mode = a.dataset.mode; showSignIn(); }));
+    $('nfaClose').addEventListener('click', hideSignIn);
+    if (!gate.dataset.esc) {
+      gate.dataset.esc = '1';
+      document.addEventListener('keydown', e => { if (e.key === 'Escape') hideSignIn(); });
+    }
     const g = $('nfaGoogle');
     if (g) g.addEventListener('click', async () => {
       try {
@@ -194,7 +207,7 @@
     });
   }
 
-  function hideSignIn() { const g = $('nfaGate'); if (g) g.remove(); }
+  function hideSignIn() { const g = $('nfaGate'); if (g) g.remove(); gateReason = ''; mode = 'signin'; }
 
   // ------------------------------------------------------------ topbar avatar + profile
   function initials(u) { return ((u.displayName || u.email || '?').trim()[0] || '?').toUpperCase(); }
@@ -207,6 +220,21 @@
     const host = document.querySelector('.topbar-actions');
     if (!host) return;
     let btn = $('nfaAvatar');
+    let signInBtn = $('nfaSignInBtn');
+    if (state.enabled && !state.user) {
+      if (btn) btn.remove();
+      if (!signInBtn) {
+        signInBtn = document.createElement('button');
+        signInBtn.id = 'nfaSignInBtn';
+        signInBtn.type = 'button';
+        signInBtn.className = 'btn btn-sm btn-primary';
+        signInBtn.textContent = 'Sign in';
+        signInBtn.addEventListener('click', () => { gateReason = ''; showSignIn(); });
+        host.appendChild(signInBtn);
+      }
+      return;
+    }
+    if (signInBtn) signInBtn.remove();
     if (!state.enabled || !state.user) { if (btn) btn.remove(); return; }
     if (!btn) {
       btn = document.createElement('button');
@@ -439,11 +467,18 @@
     }
     fb.mod.onAuthStateChanged(fb.auth, async user => {
       state.user = user;
-      if (!user) { state.profile = null; renderTopbar(); showSignIn(); return; }
+      if (!user) {                       // signed out: the site stays open to browse
+        state.profile = null;
+        renderTopbar();
+        sawSignedOut = true;
+        resolveReady(null);
+        return;
+      }
       hideSignIn();
       renderTopbar();
       await loadProfile();
       resolveReady(user);
+      if (sawSignedOut) window.dispatchEvent(new CustomEvent('nf-signed-in'));
     });
   }
 
