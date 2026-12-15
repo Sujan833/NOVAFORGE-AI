@@ -216,7 +216,7 @@ def create_app(engine: GeminiEngine = None, store=None) -> Flask:
 
     @app.route("/<path:filename>")
     def ui_static(filename):
-        if filename.startswith("api/") or filename not in {"app.js", "auth.js", "style.css", "index.html"}:
+        if filename.startswith("api/") or filename not in {"app.js", "auth.js", "icons.js", "style.css", "index.html"}:
             abort(404)
         return send_from_directory(Config.FRONTEND_DIR, filename)
 

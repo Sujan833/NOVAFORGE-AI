@@ -1,3 +1,6 @@
+// Line icons come from icons.js; keep working (without icons) if it did not load.
+if (typeof window.nfIcon !== "function") window.nfIcon = function () { return ""; };
+
 let lastGeneratedProjectName = "";
 
 // =====================
@@ -174,10 +177,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     const m = v.metrics || {};
     const metric = (label, val) => `<div class="metric"><span class="metric-value">${val ?? '-'}${typeof val === 'number' ? '%' : ''}</span><span class="metric-label">${label}</span></div>`;
-    const checks = (v.checks || []).map(c => `<li class="${c.passed ? 'ok' : (c.critical ? 'fail' : 'warn')}">${c.passed ? '✔' : (c.critical ? '✖' : '!')} ${escapeHtml(c.name)}${c.detail ? ` <small>(${escapeHtml(c.detail)})</small>` : ''}</li>`).join('');
+    const checks = (v.checks || []).map(c => `<li class="${c.passed ? 'ok' : (c.critical ? 'fail' : 'warn')}">${c.passed ? '✓' : (c.critical ? '✕' : '!')} ${escapeHtml(c.name)}${c.detail ? ` <small>(${escapeHtml(c.detail)})</small>` : ''}</li>`).join('');
     const f = code.functional || {};
     const rt = (f.runtime && f.runtime.checks) || {};
-    const fchecks = Object.entries(rt).map(([k, c]) => `<li class="${c.ok ? 'ok' : 'fail'}">${c.ok ? '✔' : '✖'} ${escapeHtml(k.replace(/_/g, ' '))}</li>`).join('');
+    const fchecks = Object.entries(rt).map(([k, c]) => `<li class="${c.ok ? 'ok' : 'fail'}">${c.ok ? '✓' : '✕'} ${escapeHtml(k.replace(/_/g, ' '))}</li>`).join('');
     const api = (code.apiContract || []).map(l => `<li><code>${escapeHtml(l)}</code></li>`).join('');
     el.innerHTML = `
       <div class="metric-row">
@@ -188,13 +191,13 @@ document.addEventListener('DOMContentLoaded', () => {
       </div>
       <p><strong>Engine:</strong> ${escapeHtml(code.engine || 'n/a')}${code.model ? ' (' + escapeHtml(code.model) + ')' : ''}
          &middot; <strong>Refinement iterations:</strong> ${escapeHtml(code.iterations ?? '-')}
-         &middot; <strong>Functional check:</strong> ${f.ok === undefined ? 'n/a' : (f.ok ? '✔ passed' : '✖ failed')}</p>
+         &middot; <strong>Functional check:</strong> ${f.ok === undefined ? 'n/a' : (f.ok ? '✓ passed' : '✕ failed')}</p>
       ${code.warning ? `<p class="warn">${escapeHtml(code.warning)}</p>` : ''}
       <div class="report-columns">
         <div><h4>Validation checks</h4><ul class="check-list">${checks}</ul></div>
         <div><h4>Backend / deployment checks</h4><ul class="check-list">${fchecks || '<li>n/a</li>'}
-          <li class="${f.structure && f.structure.ok ? 'ok' : 'fail'}">${f.structure && f.structure.ok ? '✔' : '✖'} project structure</li>
-          <li class="${f.deploy_config && f.deploy_config.ok ? 'ok' : 'fail'}">${f.deploy_config && f.deploy_config.ok ? '✔' : '✖'} render.yaml / requirements</li></ul>
+          <li class="${f.structure && f.structure.ok ? 'ok' : 'fail'}">${f.structure && f.structure.ok ? '✓' : '✕'} project structure</li>
+          <li class="${f.deploy_config && f.deploy_config.ok ? 'ok' : 'fail'}">${f.deploy_config && f.deploy_config.ok ? '✓' : '✕'} render.yaml / requirements</li></ul>
           ${api ? `<h4>Generated API</h4><ul class="api-list">${api}</ul>` : ''}</div>
       </div>`;
   }
@@ -221,7 +224,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const bullets = (code && code.summary) || [];
     if (!bullets.length) { el.hidden = true; el.innerHTML = ''; return; }
     const tag = [code.siteType, code.archetype].filter(Boolean).map(escapeHtml).join(' · ');
-    el.innerHTML = `<div class="arch-head"><strong>🧠 Architecture summary</strong>${tag ? `<span class="arch-tag">${tag}</span>` : ''}
+    el.innerHTML = `<div class="arch-head"><strong>${nfIcon('cpu')} Architecture summary</strong>${tag ? `<span class="arch-tag">${tag}</span>` : ''}
       <span class="arch-engine">${escapeHtml(code.engine || '')}${code.model ? ' · ' + escapeHtml(code.model) : ''}</span></div>
       <ul>${bullets.map(b => `<li>${escapeHtml(b)}</li>`).join('')}</ul>`;
     el.hidden = false;
@@ -411,12 +414,12 @@ document.addEventListener('DOMContentLoaded', () => {
     document.documentElement.setAttribute('data-theme', currentTheme);
 
     if (themeToggle) {
-      themeToggle.textContent = currentTheme === 'dark' ? '☀️' : '🌙';
+      themeToggle.innerHTML = nfIcon(currentTheme === 'dark' ? 'sun' : 'moon');
       themeToggle.onclick = () => {
         currentTheme = currentTheme === 'dark' ? 'light' : 'dark';
         document.documentElement.setAttribute('data-theme', currentTheme);
         localStorage.setItem('theme', currentTheme);
-        themeToggle.textContent = currentTheme === 'dark' ? '☀️' : '🌙';
+        themeToggle.innerHTML = nfIcon(currentTheme === 'dark' ? 'sun' : 'moon');
       };
     }
   })();
@@ -460,11 +463,11 @@ document.addEventListener('DOMContentLoaded', () => {
   function setSidebarCollapsed(collapsed) {
     if (collapsed) {
       sidebar.classList.add('collapsed');
-      sidebarToggle.textContent = '▶';
+      sidebarToggle.innerHTML = nfIcon('chevronRight');
       localStorage.setItem('sidebarCollapsed', '1');
     } else {
       sidebar.classList.remove('collapsed');
-      sidebarToggle.textContent = '◀';
+      sidebarToggle.innerHTML = nfIcon('chevronLeft');
       localStorage.removeItem('sidebarCollapsed');
     }
   }
@@ -808,9 +811,9 @@ ${html}
     agentBtn.disabled = lock;
 
     if (mode === "feature") {
-      agentBtn.textContent = lock ? "🤖 Updating..." : "🤖 Copilot";
+      agentBtn.innerHTML = nfIcon("bot") + (lock ? " Updating…" : " Copilot");
     } else {
-      generateBtn.textContent = lock ? "⏳ Initializing…" : "✨ Generate Website";
+      generateBtn.textContent = lock ? "Initializing…" : "Generate Website";
       if (outputPanel) outputPanel.classList.toggle('is-loading', lock);
       const empty = document.getElementById('outputEmpty');
       if (empty && lock) { empty.querySelector('h4').textContent = 'Building your project…'; empty.querySelector('p').textContent = 'Initializing the build…'; renderBuildSteps(0); }
@@ -974,7 +977,7 @@ ${html}
           if (p) p.textContent = prog.detail;
           renderBuildSteps(prog.current);
         }
-        generateBtn.textContent = `⏳ ${BUILD_STEPS[prog.current].short}… ${clock}`;
+        generateBtn.textContent = `${BUILD_STEPS[prog.current].short}…  ${clock}`;
         if (data.status === 'done') { showGenerationResult(data.result); break; }
         if (data.status === 'error') {
           if (data.aiStatus) setAiBanner(Object.assign({ ok: false }, data.aiStatus));
@@ -997,7 +1000,7 @@ ${html}
     if (!el) return;
     if (!st) { el.hidden = true; el.innerHTML = ''; return; }
     el.className = 'ai-banner ' + (st.ok ? 'ok' : (st.kind === 'restored' ? 'info' : 'bad'));
-    el.innerHTML = `<strong>${st.ok ? '✅' : (st.kind === 'restored' ? 'ℹ️' : '⚠️')} ${escapeHtml(st.title || '')}</strong>
+    el.innerHTML = `<strong>${nfIcon(st.ok ? 'checkCircle' : (st.kind === 'restored' ? 'info' : 'alert'))} ${escapeHtml(st.title || '')}</strong>
       <span>${escapeHtml(st.message || '')}${st.fallback ? ' <b>' + escapeHtml(st.fallback) + '</b>' : ''}</span>
       ${st.raw ? `<details><summary>Provider error</summary><code>${escapeHtml(st.raw)}</code></details>` : ''}`;
     el.hidden = false;
@@ -1113,7 +1116,7 @@ ${html}
         data.projects.forEach(name => {
           const opt = document.createElement('option');
           opt.value = name;
-          opt.textContent = live[name] ? `🟢 ${name}  (live)` : name;
+          opt.textContent = live[name] ? `● ${name}  (live)` : name;
           if (live[name]) opt.title = live[name];
           existingProjectsSelect.appendChild(opt);
         });
@@ -1689,7 +1692,7 @@ ${html}
     } catch (err) {
       console.error(err);
       notify("Copilot update failed: " + err.message, "error");
-      try { appendAgentMessage("⚠️ " + err.message, "agent"); } catch (e2) {}
+      try { appendAgentMessage(err.message, "agent"); } catch (e2) {}
 
       if (lastStableCode) {
         updateCodePanels(lastStableCode);
@@ -2465,9 +2468,9 @@ deployBtn.addEventListener("click", async () => {
     overlay.className = 'nf-fullpreview';
     overlay.innerHTML = `<div class="nf-fullpreview-bar">
         <div class="device-switch" role="group" aria-label="Preview size">
-          <button type="button" class="device-btn active" data-w="100%">🖥 Desktop</button>
-          <button type="button" class="device-btn" data-w="768px">📱 Tablet</button>
-          <button type="button" class="device-btn" data-w="390px">📲 Mobile</button>
+          <button type="button" class="device-btn active" data-w="100%">${nfIcon('monitor')} Desktop</button>
+          <button type="button" class="device-btn" data-w="768px">${nfIcon('tablet')} Tablet</button>
+          <button type="button" class="device-btn" data-w="390px">${nfIcon('phone')} Mobile</button>
         </div>
         <span class="preview-note">Full-screen preview · Esc to close</span>
         <button type="button" class="btn btn-sm btn-primary nf-close">✕ Exit full screen</button>

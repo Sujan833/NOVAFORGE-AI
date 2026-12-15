@@ -4,20 +4,19 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>NovaForge · AI Web Application Builder</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2l3 6H9z' fill='%238b5cf6'/%3E%3Ccircle cx='12' cy='12' r='8' stroke='%238b5cf6' stroke-width='2' fill='none'/%3E%3C/svg%3E">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%2309090b'/%3E%3Cpath d='M6.5 17.5v-11l11 11v-11' stroke='%23fafafa' stroke-width='2.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
     <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..800&family=Geist+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css">
     <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-<div class="bg-glow" aria-hidden="true"></div>
 
 <!-- ================= TOP BAR ================= -->
 <header class="topbar">
     <div class="brand">
         <div class="brand-mark" aria-hidden="true">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 2L15 8H9L12 2Z" fill="currentColor"/><path d="M12 22L9 16H15L12 22Z" fill="currentColor"/><circle cx="12" cy="12" r="7.5" stroke="currentColor" stroke-width="2"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 17.5v-11l11 11v-11"/></svg>
         </div>
         <div class="brand-text">
             <span class="brand-name">NovaForge</span>
@@ -33,25 +32,25 @@
     </nav>
     <div class="topbar-actions">
         <button id="aiStatus" class="ai-status" type="button" title="Click to test the AI connection">AI: checking…</button>
-        <button id="apiKeyBtn" class="btn btn-key" type="button">🔑 <span>API Key</span></button>
-        <button id="themeToggle" class="icon-btn" type="button" aria-label="Toggle dark/light mode">🌙</button>
+        <button id="apiKeyBtn" class="btn btn-key" type="button"><i data-icon="key"></i> <span>API Key</span></button>
+        <button id="themeToggle" class="icon-btn" type="button" aria-label="Toggle dark/light mode"><i data-icon="moon"></i></button>
     </div>
 </header>
 
 <div class="app-layout">
     <!-- ================= SIDEBAR ================= -->
     <aside class="sidebar" id="sidebar">
-        <button class="sidebar-toggle" id="sidebarToggle" type="button" aria-label="Collapse sidebar">◀</button>
+        <button class="sidebar-toggle" id="sidebarToggle" type="button" aria-label="Collapse sidebar"><i data-icon="chevronLeft"></i></button>
         <div class="sidebar-label">Workspace</div>
-        <button class="sidebar-button active" data-panel="home-panel"><span class="sb-icon">🏠</span><span class="sb-text">Home</span></button>
-        <button class="sidebar-button" data-panel="generator-panel"><span class="sb-icon">✨</span><span class="sb-text">Generate Project</span></button>
-        <button class="sidebar-button" data-panel="prompt-panel"><span class="sb-icon">💡</span><span class="sb-text">Ideas / Prompt Bot</span></button>
-        <button class="sidebar-button" data-panel="upload-panel"><span class="sb-icon">📁</span><span class="sb-text">Upload Project</span></button>
+        <button class="sidebar-button active" data-panel="home-panel"><span class="sb-icon"><i data-icon="home"></i></span><span class="sb-text">Home</span></button>
+        <button class="sidebar-button" data-panel="generator-panel"><span class="sb-icon"><i data-icon="sparkles"></i></span><span class="sb-text">Generate Project</span></button>
+        <button class="sidebar-button" data-panel="prompt-panel"><span class="sb-icon"><i data-icon="bulb"></i></span><span class="sb-text">Ideas / Prompt Bot</span></button>
+        <button class="sidebar-button" data-panel="upload-panel"><span class="sb-icon"><i data-icon="upload"></i></span><span class="sb-text">Upload Project</span></button>
         <div class="sidebar-label">Insights</div>
-        <button class="sidebar-button" data-panel="metrics-panel"><span class="sb-icon">📊</span><span class="sb-text">Metrics</span></button>
-        <button class="sidebar-button" data-panel="help-panel"><span class="sb-icon">❓</span><span class="sb-text">Help</span></button>
+        <button class="sidebar-button" data-panel="metrics-panel"><span class="sb-icon"><i data-icon="chart"></i></span><span class="sb-text">Metrics</span></button>
+        <button class="sidebar-button" data-panel="help-panel"><span class="sb-icon"><i data-icon="help"></i></span><span class="sb-text">Help</span></button>
         <div class="sidebar-footer">
-            <button class="sidebar-key" type="button" data-open-api-key><span class="sb-icon">🔑</span><span class="sb-text">Add Gemini / OpenRouter key</span></button>
+            <button class="sidebar-key" type="button" data-open-api-key><span class="sb-icon"><i data-icon="key"></i></span><span class="sb-text">Add Gemini / OpenRouter key</span></button>
         </div>
     </aside>
 
@@ -60,12 +59,12 @@
         <section id="home-panel" class="panel">
             <section class="hero">
                 <div class="hero-content">
-                    <span class="eyebrow">⚡ Powered by Google Gemini & OpenRouter</span>
+                    <span class="eyebrow"><span class="eyebrow-dot"></span>Powered by Google Gemini & OpenRouter</span>
                     <h1 class="hero-title">From idea to a <span class="gradient-text">deployed web app</span> in minutes.</h1>
                     <p class="hero-subtitle">Describe what you need in plain English. NovaForge generates the frontend, a Flask backend with a database, validates everything, and deploys it to Render.</p>
                     <div class="hero-cta">
-                        <a href="#" class="btn btn-primary btn-lg" data-panel-link="generator-panel">Start building →</a>
-                        <button type="button" class="btn btn-ghost btn-lg" data-open-api-key>🔑 Add API key</button>
+                        <a href="#" class="btn btn-primary btn-lg" data-panel-link="generator-panel">Start building <i data-icon="arrow"></i></a>
+                        <button type="button" class="btn btn-ghost btn-lg" data-open-api-key><i data-icon="key"></i> Add API key</button>
                     </div>
                     <ul class="hero-bullets">
                         <li>Full-stack: HTML/CSS/JS + Flask + SQLite</li>
@@ -82,9 +81,9 @@
   <span class="c-s">"projectType"</span>: <span class="c-v">"auto"</span>,
   <span class="c-s">"features"</span>: [<span class="c-v">"Database"</span>, <span class="c-v">"Auth"</span>]
 }
-<span class="c-c">✔ prompt built       ✔ Gemini generated</span>
-<span class="c-c">✔ validation 100%    ✔ backend smoke-tested</span>
-<span class="c-c">✔ render.yaml ready  → deploy</span></pre>
+<span class="c-c">✓ prompt built       ✓ Gemini generated</span>
+<span class="c-c">✓ validation 100%    ✓ backend smoke-tested</span>
+<span class="c-c">✓ render.yaml ready  → deploy</span></pre>
                     </div>
                 </div>
             </section>
@@ -92,12 +91,12 @@
             <section id="features" class="features">
                 <h2 class="section-title">Everything you need to ship</h2>
                 <div class="feature-grid">
-                    <div class="feature-card"><div class="feature-icon">🎨</div><h3>Beautiful UI</h3><p>Responsive, semantic layouts generated for your exact idea.</p></div>
-                    <div class="feature-card"><div class="feature-icon">🧱</div><h3>Full-stack code</h3><p>Frontend, Flask REST API and SQLite database generated together.</p></div>
-                    <div class="feature-card"><div class="feature-icon">🛡️</div><h3>Validated output</h3><p>Every build is scored, refined and smoke-tested before you see it.</p></div>
-                    <div class="feature-card"><div class="feature-icon">🤖</div><h3>Copilot edits</h3><p>Change anything with a sentence, or drop in your own images.</p></div>
-                    <div class="feature-card"><div class="feature-icon">🚀</div><h3>One-click deploy</h3><p>Push to GitHub and go live on Render with render.yaml included.</p></div>
-                    <div class="feature-card"><div class="feature-icon">📊</div><h3>Measured accuracy</h3><p>Track validation scores and functional accuracy over time.</p></div>
+                    <div class="feature-card"><div class="feature-icon"><i data-icon="layout"></i></div><h3>Beautiful UI</h3><p>Responsive, semantic layouts generated for your exact idea.</p></div>
+                    <div class="feature-card"><div class="feature-icon"><i data-icon="layers"></i></div><h3>Full-stack code</h3><p>Frontend, Flask REST API and SQLite database generated together.</p></div>
+                    <div class="feature-card"><div class="feature-icon"><i data-icon="shield"></i></div><h3>Validated output</h3><p>Every build is scored, refined and smoke-tested before you see it.</p></div>
+                    <div class="feature-card"><div class="feature-icon"><i data-icon="bot"></i></div><h3>Copilot edits</h3><p>Change anything with a sentence, or drop in your own images.</p></div>
+                    <div class="feature-card"><div class="feature-icon"><i data-icon="rocket"></i></div><h3>One-click deploy</h3><p>Push to GitHub and go live on Render with render.yaml included.</p></div>
+                    <div class="feature-card"><div class="feature-icon"><i data-icon="activity"></i></div><h3>Measured accuracy</h3><p>Track validation scores and functional accuracy over time.</p></div>
                 </div>
             </section>
 
@@ -150,12 +149,12 @@
                         <div class="form-group">
                             <label for="projectType">Application type</label>
                             <select id="projectType" class="input-field">
-                                <option value="auto" selected>✨ Auto-detect from description</option>
-                                <option value="restaurant">🍽️ Restaurant / Café / Bakery</option>
-                                <option value="ecommerce">🛍️ Online Store (E-commerce)</option>
-                                <option value="saas">🚀 SaaS / Startup</option>
-                                <option value="business">🏢 Business &amp; Services</option>
-                                <option value="portfolio">🎨 Portfolio / Personal</option>
+                                <option value="auto" selected>Auto-detect from description</option>
+                                <option value="restaurant">Restaurant / Café / Bakery</option>
+                                <option value="ecommerce">Online Store (E-commerce)</option>
+                                <option value="saas">SaaS / Startup</option>
+                                <option value="business">Business &amp; Services</option>
+                                <option value="portfolio">Portfolio / Personal</option>
                             </select>
                         </div>
                         <div class="form-group">
@@ -166,22 +165,22 @@
                     <div class="form-group">
                         <label for="genMode">Generation mode</label>
                         <select id="genMode" class="input-field">
-                            <option value="ai" selected>🧠 AI architect: analyse → plan → build → self-review (1–3 min)</option>
-                            <option value="studio">⚡ Instant studio build (offline, no AI)</option>
+                            <option value="ai" selected>AI architect: analyse → plan → build → self-review (1–3 min)</option>
+                            <option value="studio">Instant studio build (offline, no AI)</option>
                         </select>
                     </div>
                     <div class="form-group">
                         <label>Features</label>
                         <div class="chip-group" id="featureOptions">
-                            <label class="chip"><input type="checkbox" id="optDatabase" value="Database"><span>🗄️ Database</span></label>
-                            <label class="chip"><input type="checkbox" id="optAuth" value="Authentication"><span>🔐 Authentication</span></label>
-                            <label class="chip"><input type="checkbox" id="optAdmin" value="Admin Dashboard"><span>📋 Admin Dashboard</span></label>
-                            <label class="chip"><input type="checkbox" id="optContact" value="Contact Form"><span>✉️ Contact Form</span></label>
-                            <label class="chip"><input type="checkbox" id="optUpload" value="File Upload"><span>📎 File Upload</span></label>
+                            <label class="chip"><input type="checkbox" id="optDatabase" value="Database"><span><i data-icon="database"></i> Database</span></label>
+                            <label class="chip"><input type="checkbox" id="optAuth" value="Authentication"><span><i data-icon="lock"></i> Authentication</span></label>
+                            <label class="chip"><input type="checkbox" id="optAdmin" value="Admin Dashboard"><span><i data-icon="dashboard"></i> Admin Dashboard</span></label>
+                            <label class="chip"><input type="checkbox" id="optContact" value="Contact Form"><span><i data-icon="mail"></i> Contact Form</span></label>
+                            <label class="chip"><input type="checkbox" id="optUpload" value="File Upload"><span><i data-icon="clip"></i> File Upload</span></label>
                         </div>
                         <p class="hint">Orders, bookings, cart checkout and contact APIs are added automatically to match the site type. Tick extras you also want.</p>
                     </div>
-                    <button id="generateBtn" type="button" class="btn btn-primary btn-block btn-lg">✨ Generate Website</button>
+                    <button id="generateBtn" type="button" class="btn btn-primary btn-block btn-lg">Generate Website</button>
                 </div>
 
                 <!-- Output card -->
@@ -191,21 +190,21 @@
                             <h3>Generated project</h3>
                             <div class="output-header-actions">
                                 <button id="downloadBtn" class="btn btn-sm btn-secondary" type="button">⬇ Download</button>
-                                <button id="pushGithubBtn" class="btn btn-sm btn-secondary" type="button">🐙 Push to GitHub</button>
-                                <button id="deployBtn" class="btn btn-sm btn-accent" type="button">🚀 Deploy</button>
-                                <button id="agentBtn" class="btn btn-sm btn-primary" type="button">🤖 Copilot</button>
+                                <button id="pushGithubBtn" class="btn btn-sm btn-secondary" type="button"><i data-icon="github"></i> Push to GitHub</button>
+                                <button id="deployBtn" class="btn btn-sm btn-accent" type="button"><i data-icon="rocket"></i> Deploy</button>
+                                <button id="agentBtn" class="btn btn-sm btn-primary" type="button"><i data-icon="bot"></i> Copilot</button>
                             </div>
                         </div>
                         <div id="deployStatus" class="deploy-status" aria-live="polite"></div>
                         <div id="aiBanner" class="ai-banner" hidden role="status" aria-live="polite"></div>
                         <div id="archSummary" class="arch-summary" hidden></div>
                         <div class="tabs" role="tablist">
-                            <button class="tab-button" data-tab="preview">👁 Preview</button>
+                            <button class="tab-button" data-tab="preview"><i data-icon="eye"></i> Preview</button>
                             <button class="tab-button active" data-tab="html">HTML</button>
                             <button class="tab-button" data-tab="css">CSS</button>
                             <button class="tab-button" data-tab="js">JavaScript</button>
                             <button class="tab-button" data-tab="backend">Backend</button>
-                            <button class="tab-button" data-tab="validation">✔ Validation</button>
+                            <button class="tab-button" data-tab="validation"><i data-icon="checkCircle"></i> Validation</button>
                         </div>
                         <div class="tab-content active" id="html-tab">
                             <div class="code-toolbar"><span class="file-name">index.html</span><button class="copy-button" data-target="html-code">Copy</button></div>
@@ -226,14 +225,14 @@
                         <div class="tab-content" id="preview-tab">
                             <div class="preview-toolbar">
                                 <div class="device-switch" role="group" aria-label="Preview size">
-                                    <button type="button" class="device-btn active" data-device="desktop" title="Desktop">🖥</button>
-                                    <button type="button" class="device-btn" data-device="tablet" title="Tablet">📱</button>
-                                    <button type="button" class="device-btn" data-device="mobile" title="Mobile">📲</button>
+                                    <button type="button" class="device-btn active" data-device="desktop" title="Desktop"><i data-icon="monitor"></i></button>
+                                    <button type="button" class="device-btn" data-device="tablet" title="Tablet"><i data-icon="tablet"></i></button>
+                                    <button type="button" class="device-btn" data-device="mobile" title="Mobile"><i data-icon="phone"></i></button>
                                 </div>
                                 <span class="preview-note">Sandboxed live preview · API calls use a mock backend</span>
                                 <div class="preview-actions">
                                     <button type="button" class="btn btn-sm btn-secondary" id="previewReloadBtn" title="Reload preview">⟳ Reload</button>
-                                    <button type="button" class="btn btn-sm btn-secondary" id="previewNewTabBtn" title="Open the preview in a new tab">↗ New tab</button>
+                                    <button type="button" class="btn btn-sm btn-secondary" id="previewNewTabBtn" title="Open the preview in a new tab"><i data-icon="external"></i> New tab</button>
                                     <button type="button" class="btn btn-sm btn-primary" id="previewFullBtn" title="Full-screen preview (Esc to close)">⤢ Full screen</button>
                                 </div>
                             </div>
@@ -245,7 +244,7 @@
                             <div id="validation-report" class="validation-report"><p class="muted">Validation results appear here after generation.</p></div>
                         </div>
                         <div class="empty-state" id="outputEmpty">
-                            <div class="empty-icon">✨</div>
+                            <div class="empty-icon"><i data-icon="terminal"></i></div>
                             <h4>Your project will appear here</h4>
                             <p>Fill in the brief and click <strong>Generate Website</strong>.</p>
                             <ol id="buildSteps" class="build-steps" hidden></ol>
@@ -266,10 +265,10 @@
                 </div>
                 <div id="botMessages" class="bot-messages"></div>
                 <div class="chat-suggestions" id="botSuggestions">
-                    <button class="suggestion-chip" data-suggestion="Create an e-commerce store for handmade jewelry.">🛍️ E-commerce store</button>
-                    <button class="suggestion-chip" data-suggestion="Design a retail shop site for a local boutique.">🏬 Retail shop</button>
-                    <button class="suggestion-chip" data-suggestion="Give me startup ideas for a fitness app.">💪 Startup ideas</button>
-                    <button class="suggestion-chip" data-suggestion="I want a clean portfolio website for a UX designer.">🎨 Portfolio</button>
+                    <button class="suggestion-chip" data-suggestion="Create an e-commerce store for handmade jewelry.">E-commerce store</button>
+                    <button class="suggestion-chip" data-suggestion="Design a retail shop site for a local boutique.">Retail shop</button>
+                    <button class="suggestion-chip" data-suggestion="Give me startup ideas for a fitness app.">Startup ideas</button>
+                    <button class="suggestion-chip" data-suggestion="I want a clean portfolio website for a UX designer.">Portfolio</button>
                 </div>
                 <div class="bot-input-area">
                     <label class="upload-chip" title="Add image"><input type="file" id="botImageInput" accept="image/*"><span>＋ Image</span></label>
@@ -285,7 +284,7 @@
             <div class="card">
                 <label class="dropzone">
                     <input type="file" id="uploadInput" accept=".zip">
-                    <span class="dropzone-icon">📦</span>
+                    <span class="dropzone-icon"><i data-icon="package"></i></span>
                     <span class="dropzone-title">Choose a .zip file</span>
                     <span class="dropzone-sub">or drop it here</span>
                 </label>
@@ -303,9 +302,9 @@
         <section id="help-panel" class="panel hidden">
             <div class="panel-head"><div><h2 class="panel-title">Help & documentation</h2><p class="panel-sub">Everything you need to get started.</p></div></div>
             <div class="help-grid">
-                <div class="card"><h3>1 · Add your AI key</h3><p>Click <strong>🔑 API Key</strong> and paste a Google Gemini key (starts with <code>AIza</code>) or an OpenRouter key (starts with <code>sk-or-</code>). The key is tested and saved to <code>backend/.env</code> on this computer. Without a key, the offline template engine is used.</p></div>
+                <div class="card"><h3>1 · Add your AI key</h3><p>Click <strong>API Key</strong> and paste a Google Gemini key (starts with <code>AIza</code>) or an OpenRouter key (starts with <code>sk-or-</code>). The key is tested and saved to <code>backend/.env</code> on this computer. Without a key, the offline template engine is used.</p></div>
                 <div class="card"><h3>2 · Generate</h3><p>Describe the app, choose type, stack and features. NovaForge builds a prompt, generates the page, validates it (required tags, empty sections, style/script blocks, fetch fallbacks, unsafe links), refines it until it passes and writes <code>index.html</code>, <code>style.css</code>, <code>app.js</code>, <code>server.py</code>, <code>requirements.txt</code> and <code>render.yaml</code>.</p></div>
-                <div class="card"><h3>3 · Refine</h3><p>Use the live preview (desktop, tablet and mobile sizes) and the Validation tab. Open <strong>🤖 Copilot</strong> to change anything with a sentence or insert your own images.</p></div>
+                <div class="card"><h3>3 · Refine</h3><p>Use the live preview (desktop, tablet and mobile sizes) and the Validation tab. Open <strong>Copilot</strong> to change anything with a sentence or insert your own images.</p></div>
                 <div class="card"><h3>4 · Ship</h3><p><strong>Download</strong> a zip, <strong>Push to GitHub</strong>, then <strong>Deploy</strong> to create a Render web service. Without credentials, Deploy prepares <code>backend/deploy_target</code>.</p></div>
             </div>
         </section>
@@ -318,7 +317,7 @@
 <div id="apiKeyModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="apiKeyTitle">
     <div class="modal-content">
         <div class="modal-header">
-            <h3 id="apiKeyTitle">🔑 AI provider & API key</h3>
+            <h3 id="apiKeyTitle">AI provider & API key</h3>
             <button id="apiKeyCloseBtn" class="modal-close" type="button" aria-label="Close">&times;</button>
         </div>
         <div class="modal-body">
@@ -335,7 +334,7 @@
                 <label for="apiKeyInput">API key</label>
                 <div class="inline-field">
                     <input type="password" id="apiKeyInput" class="input-field mono" placeholder="AIza… or sk-or-…" autocomplete="off" spellcheck="false">
-                    <button type="button" id="apiKeyReveal" class="btn btn-secondary" aria-label="Show key">👁</button>
+                    <button type="button" id="apiKeyReveal" class="btn btn-secondary" aria-label="Show key"><i data-icon="eye"></i></button>
                 </div>
                 <p class="hint">Get a key: <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Google AI Studio</a> · <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">OpenRouter</a></p>
             </div>
@@ -359,14 +358,14 @@
 <div id="agentModal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-content modal-wide">
         <div class="modal-header">
-            <h3>🤖 Copilot</h3>
+            <h3><i data-icon="bot"></i> Copilot</h3>
             <span class="spacer"></span>
             <button id="agentUndoBtn" class="btn btn-sm btn-secondary" type="button" title="Restore the site as it was before the last Copilot change" style="margin-right:.5rem">↶ Undo last change</button>
             <button id="agentCloseBtn" class="modal-close" type="button" aria-label="Close">&times;</button>
         </div>
         <div id="agentMessages" class="agent-messages"></div>
         <div class="agent-input-area">
-            <label class="upload-chip agent-image-chip" title="Attach image"><input type="file" id="agentImageInput" accept="image/*"><span>🖼 Image</span></label>
+            <label class="upload-chip agent-image-chip" title="Attach image"><input type="file" id="agentImageInput" accept="image/*"><span><i data-icon="image"></i> Image</span></label>
             <textarea id="agentInput" class="agent-textarea input-field" placeholder="Describe a change, e.g. “make the header sticky and add a pricing section” (Enter to send)"></textarea>
             <button id="agentSendBtn" class="btn btn-primary" type="button">Send</button>
         </div>
@@ -377,12 +376,12 @@
 <div id="githubModal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-content">
         <div class="modal-header">
-            <h3>🐙 Push to GitHub</h3>
+            <h3><i data-icon="github"></i> Push to GitHub</h3>
             <button id="githubCloseBtn" class="modal-close" type="button" aria-label="Close">&times;</button>
         </div>
         <div class="modal-body github-form">
             <div id="githubSignIn" class="gh-signin" hidden>
-                <button id="githubSignInBtn" class="btn btn-primary gh-signin-btn" type="button">🐙 Sign in with GitHub</button>
+                <button id="githubSignInBtn" class="btn btn-primary gh-signin-btn" type="button"><i data-icon="github"></i> Sign in with GitHub</button>
                 <p id="githubSignInState" class="hint">No token needed: GitHub asks once for permission to create and update your repositories.</p>
                 <button id="githubUseToken" class="link-btn" type="button">Use a personal access token instead</button>
             </div>
@@ -411,6 +410,7 @@
 <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+<script src="./icons.js"></script>
 <script src="./auth.js"></script>
 <script src="./app.js"></script>
 </body>

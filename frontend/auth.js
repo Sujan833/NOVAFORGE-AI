@@ -84,24 +84,24 @@
   function injectUi() {
     const css = document.createElement('style');
     css.textContent = `
-      .nfa-gate{position:fixed;inset:0;z-index:300;display:grid;place-items:center;padding:1rem;background:radial-gradient(1200px 600px at 20% 0%,rgba(139,92,246,.25),transparent),radial-gradient(900px 500px at 100% 100%,rgba(34,211,238,.18),transparent),var(--bg,#0b0d17)}
-      .nfa-card{width:min(420px,100%);background:var(--surface-solid,#151826);border:1px solid var(--border-strong,#333);border-radius:18px;box-shadow:var(--shadow-lg);padding:1.75rem}
-      .nfa-brand{display:flex;align-items:center;gap:.6rem;margin-bottom:1.1rem}.nfa-brand b{font-size:1.25rem}
-      .nfa-card h2{margin:.2rem 0 .3rem;font-size:1.3rem}.nfa-card p.sub{margin:0 0 1.1rem;color:var(--text-2);font-size:.9rem}
+      .nfa-gate{position:fixed;inset:0;z-index:300;display:grid;place-items:center;padding:1rem;background:radial-gradient(700px 420px at 50% -10%,var(--tint-strong),transparent 70%),var(--bg,#09090b)}
+      .nfa-card{width:min(400px,100%);background:var(--surface-solid,#111114);border:1px solid var(--border,#222);border-radius:14px;box-shadow:var(--shadow-lg);padding:1.75rem}
+      .nfa-brand{display:flex;align-items:center;gap:.6rem;margin-bottom:1.1rem}.nfa-brand b{font-size:1.05rem;font-weight:650;letter-spacing:-.02em}
+      .nfa-card h2{margin:.2rem 0 .3rem;font-size:1.4rem;font-weight:600;letter-spacing:-.03em}.nfa-card p.sub{margin:0 0 1.1rem;color:var(--text-2);font-size:.9rem}
       .nfa-field{display:flex;flex-direction:column;gap:.3rem;margin-bottom:.8rem;font-size:.85rem;color:var(--text-2)}
-      .nfa-field input{padding:.7rem .8rem;border-radius:10px;border:1px solid var(--border);background:var(--bg-2);color:var(--text);font-size:.95rem}
-      .nfa-btn{width:100%;padding:.75rem;border-radius:10px;border:0;font-weight:700;cursor:pointer;font-size:.95rem}
-      .nfa-primary{background:linear-gradient(135deg,var(--primary,#8b5cf6),var(--accent,#22d3ee));color:#fff}
-      .nfa-google{background:#fff;color:#1f1f1f;border:1px solid #dadce0;display:flex;align-items:center;justify-content:center;gap:.6rem}
-      .nfa-github{background:#24292f;color:#fff;border:1px solid #24292f;display:flex;align-items:center;justify-content:center;gap:.6rem;margin-top:.55rem}
+      .nfa-field input{padding:.68rem .8rem;border-radius:8px;border:1px solid var(--border-strong);background:var(--bg);font-family:inherit;color:var(--text);font-size:.95rem}
+      .nfa-btn{width:100%;padding:.72rem;border-radius:8px;border:0;font:600 .9rem var(--font);cursor:pointer}
+      .nfa-primary{background:var(--primary,#fafafa);color:var(--on-primary,#09090b)}.nfa-primary:hover{opacity:.88}
+      .nfa-google{background:transparent;color:var(--text);border:1px solid var(--border-strong);display:flex;align-items:center;justify-content:center;gap:.6rem}
+      .nfa-github{background:transparent;color:var(--text);border:1px solid var(--border-strong);display:flex;align-items:center;justify-content:center;gap:.6rem;margin-top:.55rem}
       .nfa-or{display:flex;align-items:center;gap:.6rem;margin:1rem 0;color:var(--text-3,#888);font-size:.8rem}.nfa-or:before,.nfa-or:after{content:"";flex:1;height:1px;background:var(--border)}
-      .nfa-links{display:flex;justify-content:space-between;margin-top:.9rem;font-size:.85rem}.nfa-links a{color:var(--accent);cursor:pointer}
+      .nfa-links{display:flex;justify-content:space-between;margin-top:.9rem;font-size:.85rem}.nfa-links a{color:var(--text-2);cursor:pointer}.nfa-links a:hover{color:var(--text)}
       .nfa-msg{min-height:1.2em;font-size:.86rem;margin:.2rem 0 .7rem}.nfa-msg.error{color:var(--danger,#f87171)}.nfa-msg.ok{color:var(--success,#34d399)}
-      .nfa-avatar{width:34px;height:34px;border-radius:50%;border:2px solid var(--border-strong);background:linear-gradient(135deg,var(--primary),var(--accent));color:#fff;font-weight:800;display:grid;place-items:center;cursor:pointer;overflow:hidden;padding:0;font-size:.9rem}
+      .nfa-avatar{width:34px;height:34px;border-radius:50%;border:2px solid var(--border-strong);background:var(--surface-3);color:var(--text);font-weight:600;display:grid;place-items:center;cursor:pointer;overflow:hidden;padding:0;font-size:.9rem}
       .nfa-avatar img{width:100%;height:100%;object-fit:cover}
       .nfa-prof-head{display:flex;gap:1rem;align-items:center;margin-bottom:1rem}.nfa-prof-head .nfa-avatar{width:64px;height:64px;font-size:1.5rem;cursor:default}
       .nfa-badge{display:inline-block;padding:.15rem .5rem;border-radius:999px;font-size:.75rem;font-weight:700;margin-left:.3rem}
-      .nfa-badge.ok{background:rgba(52,211,153,.15);color:var(--success)}.nfa-badge.warn{background:rgba(251,191,36,.15);color:#fbbf24}.nfa-badge.admin{background:rgba(139,92,246,.18);color:var(--primary)}
+      .nfa-badge.ok{background:rgba(52,211,153,.15);color:var(--success)}.nfa-badge.warn{background:rgba(251,191,36,.15);color:#fbbf24}.nfa-badge.admin{background:var(--tint-strong);color:var(--text)}
       .nfa-stats{display:grid;grid-template-columns:repeat(2,1fr);gap:.6rem;margin:1rem 0}.nfa-stat{background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:.7rem}.nfa-stat b{display:block;font-size:1.2rem}.nfa-stat span{font-size:.78rem;color:var(--text-2)}
       .nfa-row{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.6rem}
       .nfa-db{border:1px solid var(--border);border-radius:12px;padding:.8rem .9rem;margin:0 0 .8rem}.nfa-db-head{display:flex;gap:.4rem;align-items:center;flex-wrap:wrap;font-size:.92rem}
@@ -114,7 +114,7 @@
 
   const GOOGLE_ICON = '<svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.3l7.9 6.1C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.7 6c4.5-4.2 6.9-10.3 6.9-17.7z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C1 16.6 0 20.2 0 24s1 7.4 2.6 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.1 1.4-4.9 2.3-8.2 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg>';
   const GITHUB_ICON = '<svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>';
-  const LOGO = '<div class="brand-mark" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 2L15 8H9L12 2Z" fill="currentColor"/><path d="M12 22L9 16H15L12 22Z" fill="currentColor"/><circle cx="12" cy="12" r="7.5" stroke="currentColor" stroke-width="2"/></svg></div>';
+  const LOGO = '<div class="brand-mark" aria-hidden="true">' + ((window.nfIcons && window.nfIcons.LOGO_SVG) || '') + '</div>';
 
   // ------------------------------------------------------------ sign-in gate
   let mode = 'signin';
@@ -262,7 +262,7 @@
     const lim = (used, limit) => `${used ?? 0}${limit ? ' / ' + limit : ''}`;
     const since = pu.created_at ? new Date(pu.created_at).toLocaleDateString() : '-';
     const isPassword = (u.providerData || []).some(x => x.providerId === 'password');
-    const m = modal('nfaProfile', '👤 Your profile', `
+    const m = modal('nfaProfile', 'Your profile', `
       ${!u.emailVerified && isPassword ? `<div class="nfa-warnbox">Please verify <b>${esc(u.email)}</b>: open the link we emailed you. Builds unlock once it's verified.
         <div class="nfa-row"><button class="btn btn-secondary" id="nfaResend" type="button">Resend email</button>
         <button class="btn btn-secondary" id="nfaVerified" type="button">I've verified</button></div></div>` : ''}
@@ -278,7 +278,7 @@
         <div class="nfa-stat"><b>${lim(st.buildsToday, st.buildLimit)}</b><span>Builds today${st.buildLimit ? '' : ' (no limit)'}</span></div>
         <div class="nfa-stat"><b>${lim(st.copilotToday, st.copilotLimit)}</b><span>Copilot edits today${st.copilotLimit ? '' : ' (no limit)'}</span></div>
       </div>
-      <div class="nfa-db" id="nfaDb"><div class="nfa-db-head">🗄️ <b>My database</b> <span class="muted" id="nfaDbState">checking…</span></div>
+      <div class="nfa-db" id="nfaDb"><div class="nfa-db-head">${window.nfIcon ? nfIcon('database') : ''} <b>My database</b> <span class="muted" id="nfaDbState">checking…</span></div>
         <p class="muted nfa-db-help">Your deployed sites save their customers, orders and messages here. Create a free database at
           <a href="https://neon.tech" target="_blank" rel="noopener">neon.tech</a>, copy its connection string and paste it below.
           It is tested, stored encrypted and only given to your own sites; it never goes into your code or GitHub.</p>
@@ -369,14 +369,14 @@
     b.id = 'nfaSetupBtn';
     b.type = 'button';
     b.className = 'btn btn-secondary';
-    b.textContent = '👤 Set up sign-in';
+    b.innerHTML = (window.nfIcon ? nfIcon('user') + ' ' : '') + 'Set up sign-in';
     b.title = 'Add accounts (email, Google) with free Firebase Authentication';
     b.addEventListener('click', openSetup);
     host.insertBefore(b, host.firstChild);
   }
 
   function openSetup() {
-    const m = modal('nfaSetup', '👤 Set up sign-in (Firebase, free)', `
+    const m = modal('nfaSetup', 'Set up sign-in (Firebase, free)', `
       <p class="muted" style="margin-top:0">In <a href="https://console.firebase.google.com" target="_blank" rel="noopener">Firebase console</a>:
       create a project, enable <b>Authentication → Email/Password</b> and <b>Google</b>, then
       <b>Project settings → Your apps → Web (&lt;/&gt;)</b> and copy these values. They are public by design.</p>
