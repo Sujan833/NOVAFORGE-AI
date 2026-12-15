@@ -52,15 +52,31 @@ class Config:
     ALLOW_TEMPLATE_FALLBACK = _bool("ALLOW_TEMPLATE_FALLBACK", True)
 
     # --- Paths -----------------------------------------------------------
-    GENERATED_ROOT = pathlib.Path(os.getenv("GENERATED_ROOT") or BASE_DIR / "generated_projects")
-    DEPLOY_TARGET = pathlib.Path(os.getenv("DEPLOY_TARGET") or BASE_DIR / "deploy_target")
+    # NOVAFORGE_DATA_DIR moves all runtime data (projects, databases) to one folder, e.g. a mounted disk.
+    DATA_DIR = pathlib.Path(os.getenv("NOVAFORGE_DATA_DIR") or BASE_DIR)
+    GENERATED_ROOT = pathlib.Path(os.getenv("GENERATED_ROOT") or DATA_DIR / "generated_projects")
+    DEPLOY_TARGET = pathlib.Path(os.getenv("DEPLOY_TARGET") or DATA_DIR / "deploy_target")
     FRONTEND_DIR = ROOT_DIR / "frontend"
 
     # --- Storage ---------------------------------------------------------
     # SQLite is the default. Set MONGODB_URI to use MongoDB Atlas instead.
     MONGODB_URI = (os.getenv("MONGODB_URI") or "").strip()
     MONGODB_DB = os.getenv("MONGODB_DB", "novaforge")
-    SQLITE_PATH = pathlib.Path(os.getenv("SQLITE_PATH") or BASE_DIR / "novaforge.db")
+    SQLITE_PATH = pathlib.Path(os.getenv("SQLITE_PATH") or DATA_DIR / "novaforge.db")
+    ACCOUNTS_DB = pathlib.Path(os.getenv("ACCOUNTS_DB") or DATA_DIR / "accounts.db")
+
+    # --- User accounts (Firebase Authentication, free Spark plan) --------
+    # Leave empty to run without sign-in (single-user, local). These web config values are public by design.
+    FIREBASE_API_KEY = (os.getenv("FIREBASE_API_KEY") or "").strip()
+    FIREBASE_AUTH_DOMAIN = (os.getenv("FIREBASE_AUTH_DOMAIN") or "").strip()
+    FIREBASE_PROJECT_ID = (os.getenv("FIREBASE_PROJECT_ID") or "").strip()
+    FIREBASE_APP_ID = (os.getenv("FIREBASE_APP_ID") or "").strip()
+    # Comma-separated admin emails; if empty, the first user who signs in becomes the admin.
+    ADMIN_EMAILS = [e for e in (os.getenv("NOVAFORGE_ADMIN_EMAILS") or "").split(",") if e.strip()]
+    # Fair-use limits per user per day (admins are not limited). 0 = unlimited.
+    DAILY_BUILD_LIMIT = _int("DAILY_BUILD_LIMIT", 15)
+    DAILY_COPILOT_LIMIT = _int("DAILY_COPILOT_LIMIT", 60)
+    REQUIRE_VERIFIED_EMAIL = _bool("REQUIRE_VERIFIED_EMAIL", True)
 
     # --- Deployment ------------------------------------------------------
     RENDER_API_KEY = (os.getenv("RENDER_API_KEY") or "").strip()

@@ -1,0 +1,12 @@
+.git
+**/.venv
+**/venv
+**/__pycache__
+**/.pytest_cache
+backend/.env
+backend/generated_projects
+backend/deploy_target
+backend/*.db*
+backend/uploads
+*.pdf
+*.log

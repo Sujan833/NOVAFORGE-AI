@@ -5,7 +5,7 @@ services:
     runtime: python
     rootDir: backend
     buildCommand: pip install -r requirements.txt
-    startCommand: gunicorn wsgi:app --timeout 300
+    startCommand: gunicorn wsgi:app --workers 1 --threads 8 --timeout 600
     healthCheckPath: /api/health
     envVars:
       - key: PYTHON_VERSION
@@ -14,5 +14,16 @@ services:
         value: 0.0.0.0
       - key: GEMINI_API_KEY
         sync: false
-      - key: NOVAFORGE_API_TOKEN
-        generateValue: true
+      - key: NOVAFORGE_NO_REEXEC
+        value: "1"
+      # Accounts: add your Firebase web config values (see README). Without them anyone with the URL can build.
+      - key: FIREBASE_API_KEY
+        sync: false
+      - key: FIREBASE_PROJECT_ID
+        sync: false
+      - key: FIREBASE_AUTH_DOMAIN
+        sync: false
+      - key: FIREBASE_APP_ID
+        sync: false
+      - key: NOVAFORGE_ADMIN_EMAILS
+        sync: false

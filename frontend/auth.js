@@ -1,0 +1,368 @@
+/* NovaForge accounts: Firebase Authentication (email + password, Google, password reset, email verification).
+ * Loaded before app.js. Exposes window.nfAuth = { ready, getToken(), user, signOut(), openProfile(), requireSignIn() }.
+ * When the server has no Firebase config, NovaForge runs without sign-in (single-user, local) and this
+ * module only offers a "Set up sign-in" button on this computer. */
+(() => {
+  const SDK = 'https://www.gstatic.com/firebasejs/13.5.0/';
+  const API = (window.location.protocol.startsWith('http') && window.location.port !== '5500')
+    ? window.location.origin : 'http://127.0.0.1:5000';
+  const nativeFetch = window.fetch.bind(window);
+  let fb = null;       // { auth, mod }
+  let resolveReady;
+  const state = { enabled: false, user: null, profile: null };
+  const nfAuth = window.nfAuth = {
+    ready: new Promise(r => { resolveReady = r; }),
+    get enabled() { return state.enabled; },
+    get user() { return state.user; },
+    async getToken(force = false) {
+      if (!state.enabled || !fb || !fb.auth.currentUser) return null;
+      try { return await fb.auth.currentUser.getIdToken(force); } catch (e) { return null; }
+    },
+    requireSignIn() { if (state.enabled) showSignIn(); },
+    openProfile: () => openProfile(),
+    signOut: () => doSignOut(),
+  };
+
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const $ = id => document.getElementById(id);
+
+  function friendly(err) {
+    const code = (err && err.code) || '';
+    const map = {
+      'auth/invalid-credential': 'Wrong email or password.',
+      'auth/wrong-password': 'Wrong email or password.',
+      'auth/user-not-found': 'No account with this email. Create one instead.',
+      'auth/email-already-in-use': 'An account with this email already exists. Sign in instead.',
+      'auth/weak-password': 'Use a password of at least 6 characters.',
+      'auth/invalid-email': 'That email address looks wrong.',
+      'auth/too-many-requests': 'Too many attempts. Wait a minute and try again.',
+      'auth/popup-closed-by-user': 'The Google window was closed before signing in.',
+      'auth/popup-blocked': 'Your browser blocked the Google window. Allow pop-ups for this site.',
+      'auth/unauthorized-domain': 'This address is not allowed yet. In Firebase: Authentication > Settings > Authorized domains, add ' + location.hostname + '.',
+      'auth/operation-not-allowed': 'This sign-in method is off. Enable it in Firebase: Authentication > Sign-in method.',
+      'auth/network-request-failed': 'Network error. Check your connection.',
+      'auth/invalid-api-key': 'The Firebase apiKey is wrong. Re-enter it in sign-in setup.',
+      'auth/api-key-not-valid.-please-pass-a-valid-api-key.': 'The Firebase apiKey is wrong. Check FIREBASE_API_KEY in backend/.env.',
+    };
+    return map[code] || (err && err.message) || 'Something went wrong.';
+  }
+
+  // ------------------------------------------------------------ UI scaffolding
+  function injectUi() {
+    const css = document.createElement('style');
+    css.textContent = `
+      .nfa-gate{position:fixed;inset:0;z-index:300;display:grid;place-items:center;padding:1rem;background:radial-gradient(1200px 600px at 20% 0%,rgba(139,92,246,.25),transparent),radial-gradient(900px 500px at 100% 100%,rgba(34,211,238,.18),transparent),var(--bg,#0b0d17)}
+      .nfa-card{width:min(420px,100%);background:var(--surface-solid,#151826);border:1px solid var(--border-strong,#333);border-radius:18px;box-shadow:var(--shadow-lg);padding:1.75rem}
+      .nfa-brand{display:flex;align-items:center;gap:.6rem;margin-bottom:1.1rem}.nfa-brand b{font-size:1.25rem}
+      .nfa-card h2{margin:.2rem 0 .3rem;font-size:1.3rem}.nfa-card p.sub{margin:0 0 1.1rem;color:var(--text-2);font-size:.9rem}
+      .nfa-field{display:flex;flex-direction:column;gap:.3rem;margin-bottom:.8rem;font-size:.85rem;color:var(--text-2)}
+      .nfa-field input{padding:.7rem .8rem;border-radius:10px;border:1px solid var(--border);background:var(--bg-2);color:var(--text);font-size:.95rem}
+      .nfa-btn{width:100%;padding:.75rem;border-radius:10px;border:0;font-weight:700;cursor:pointer;font-size:.95rem}
+      .nfa-primary{background:linear-gradient(135deg,var(--primary,#8b5cf6),var(--accent,#22d3ee));color:#fff}
+      .nfa-google{background:#fff;color:#1f1f1f;border:1px solid #dadce0;display:flex;align-items:center;justify-content:center;gap:.6rem}
+      .nfa-or{display:flex;align-items:center;gap:.6rem;margin:1rem 0;color:var(--text-3,#888);font-size:.8rem}.nfa-or:before,.nfa-or:after{content:"";flex:1;height:1px;background:var(--border)}
+      .nfa-links{display:flex;justify-content:space-between;margin-top:.9rem;font-size:.85rem}.nfa-links a{color:var(--accent);cursor:pointer}
+      .nfa-msg{min-height:1.2em;font-size:.86rem;margin:.2rem 0 .7rem}.nfa-msg.error{color:var(--danger,#f87171)}.nfa-msg.ok{color:var(--success,#34d399)}
+      .nfa-avatar{width:34px;height:34px;border-radius:50%;border:2px solid var(--border-strong);background:linear-gradient(135deg,var(--primary),var(--accent));color:#fff;font-weight:800;display:grid;place-items:center;cursor:pointer;overflow:hidden;padding:0;font-size:.9rem}
+      .nfa-avatar img{width:100%;height:100%;object-fit:cover}
+      .nfa-prof-head{display:flex;gap:1rem;align-items:center;margin-bottom:1rem}.nfa-prof-head .nfa-avatar{width:64px;height:64px;font-size:1.5rem;cursor:default}
+      .nfa-badge{display:inline-block;padding:.15rem .5rem;border-radius:999px;font-size:.75rem;font-weight:700;margin-left:.3rem}
+      .nfa-badge.ok{background:rgba(52,211,153,.15);color:var(--success)}.nfa-badge.warn{background:rgba(251,191,36,.15);color:#fbbf24}.nfa-badge.admin{background:rgba(139,92,246,.18);color:var(--primary)}
+      .nfa-stats{display:grid;grid-template-columns:repeat(2,1fr);gap:.6rem;margin:1rem 0}.nfa-stat{background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:.7rem}.nfa-stat b{display:block;font-size:1.2rem}.nfa-stat span{font-size:.78rem;color:var(--text-2)}
+      .nfa-row{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.6rem}
+      .nfa-warnbox{padding:.7rem .85rem;border-radius:10px;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.35);font-size:.86rem;margin-bottom:.8rem}
+    `;
+    document.head.appendChild(css);
+  }
+
+  const GOOGLE_ICON = '<svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.3l7.9 6.1C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.7 6c4.5-4.2 6.9-10.3 6.9-17.7z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C1 16.6 0 20.2 0 24s1 7.4 2.6 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.1 1.4-4.9 2.3-8.2 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg>';
+  const LOGO = '<div class="brand-mark" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 2L15 8H9L12 2Z" fill="currentColor"/><path d="M12 22L9 16H15L12 22Z" fill="currentColor"/><circle cx="12" cy="12" r="7.5" stroke="currentColor" stroke-width="2"/></svg></div>';
+
+  // ------------------------------------------------------------ sign-in gate
+  let mode = 'signin';
+  function showSignIn(message) {
+    let gate = $('nfaGate');
+    if (!gate) {
+      gate = document.createElement('div');
+      gate.id = 'nfaGate';
+      gate.className = 'nfa-gate';
+      document.body.appendChild(gate);
+    }
+    const titles = { signin: ['Welcome back', 'Sign in to your NovaForge workspace.'],
+                     signup: ['Create your account', 'Free. Your projects stay private to you.'],
+                     reset: ['Reset your password', "We'll email you a link to choose a new password."] };
+    const [title, sub] = titles[mode];
+    gate.innerHTML = `
+      <form class="nfa-card" id="nfaForm" novalidate>
+        <div class="nfa-brand">${LOGO}<b>NovaForge</b></div>
+        <h2>${title}</h2><p class="sub">${sub}</p>
+        ${mode !== 'reset' ? `<button type="button" class="nfa-btn nfa-google" id="nfaGoogle">${GOOGLE_ICON} Continue with Google</button>
+        <div class="nfa-or">or with email</div>` : ''}
+        ${mode === 'signup' ? '<label class="nfa-field">Your name<input id="nfaName" autocomplete="name" maxlength="80"></label>' : ''}
+        <label class="nfa-field">Email<input id="nfaEmail" type="email" autocomplete="email" required></label>
+        ${mode !== 'reset' ? `<label class="nfa-field">Password<input id="nfaPass" type="password" minlength="6" autocomplete="${mode === 'signup' ? 'new-password' : 'current-password'}" required></label>` : ''}
+        <div class="nfa-msg" id="nfaMsg"></div>
+        <button class="nfa-btn nfa-primary" type="submit" id="nfaSubmit">${mode === 'signin' ? 'Sign in' : mode === 'signup' ? 'Create account' : 'Send reset link'}</button>
+        <div class="nfa-links">
+          ${mode === 'signin' ? '<a data-mode="reset">Forgot password?</a><a data-mode="signup">Create an account</a>'
+            : '<a data-mode="signin">Back to sign in</a>'}
+        </div>
+      </form>`;
+    const msg = (t, cls = 'error') => { const m = $('nfaMsg'); m.textContent = t; m.className = 'nfa-msg ' + cls; };
+    if (message) msg(message, 'ok');
+    gate.querySelectorAll('[data-mode]').forEach(a => a.addEventListener('click', () => { mode = a.dataset.mode; showSignIn(); }));
+    const g = $('nfaGoogle');
+    if (g) g.addEventListener('click', async () => {
+      try {
+        const p = new fb.mod.GoogleAuthProvider();
+        p.setCustomParameters({ prompt: 'select_account' });
+        await fb.mod.signInWithPopup(fb.auth, p);
+      } catch (e) { msg(friendly(e)); }
+    });
+    $('nfaForm').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const email = $('nfaEmail').value.trim();
+      const btn = $('nfaSubmit');
+      btn.disabled = true;
+      try {
+        if (mode === 'reset') {
+          await fb.mod.sendPasswordResetEmail(fb.auth, email);
+          mode = 'signin';
+          showSignIn('Reset link sent. Check your inbox (and spam), then sign in with the new password.');
+          return;
+        }
+        const pass = $('nfaPass').value;
+        if (mode === 'signup') {
+          const cred = await fb.mod.createUserWithEmailAndPassword(fb.auth, email, pass);
+          const name = ($('nfaName').value || '').trim();
+          if (name) await fb.mod.updateProfile(cred.user, { displayName: name });
+          try { await fb.mod.sendEmailVerification(cred.user); } catch (e) { /* rate limited: can resend from profile */ }
+          await cred.user.getIdToken(true);
+        } else {
+          await fb.mod.signInWithEmailAndPassword(fb.auth, email, pass);
+        }
+      } catch (e) { msg(friendly(e)); }
+      finally { if (btn.isConnected) btn.disabled = false; }
+    });
+  }
+
+  function hideSignIn() { const g = $('nfaGate'); if (g) g.remove(); }
+
+  // ------------------------------------------------------------ topbar avatar + profile
+  function initials(u) { return ((u.displayName || u.email || '?').trim()[0] || '?').toUpperCase(); }
+  function avatarHtml(u, pic) {
+    const src = pic || (u && u.photoURL);
+    return src ? `<img src="${esc(src)}" alt="" referrerpolicy="no-referrer">` : esc(initials(u || {}));
+  }
+
+  function renderTopbar() {
+    const host = document.querySelector('.topbar-actions');
+    if (!host) return;
+    let btn = $('nfaAvatar');
+    if (!state.enabled || !state.user) { if (btn) btn.remove(); return; }
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.id = 'nfaAvatar';
+      btn.className = 'nfa-avatar';
+      btn.type = 'button';
+      btn.addEventListener('click', openProfile);
+      host.appendChild(btn);
+    }
+    btn.title = (state.user.displayName || state.user.email) + ' - profile';
+    btn.innerHTML = avatarHtml(state.user, state.profile && state.profile.user.picture);
+  }
+
+  function modal(id, title, bodyHtml, footerHtml = '') {
+    let m = $(id);
+    if (m) m.remove();
+    m = document.createElement('div');
+    m.id = id;
+    m.className = 'modal';
+    m.setAttribute('role', 'dialog');
+    m.innerHTML = `<div class="modal-content"><div class="modal-header"><h3>${title}</h3>
+      <button class="modal-close" type="button" aria-label="Close">&times;</button></div>
+      <div class="modal-body">${bodyHtml}</div>${footerHtml ? `<div class="modal-footer">${footerHtml}</div>` : ''}</div>`;
+    document.body.appendChild(m);
+    const close = () => m.remove();
+    m.querySelector('.modal-close').addEventListener('click', close);
+    m.addEventListener('click', e => { if (e.target === m) close(); });
+    return m;
+  }
+
+  async function api(path, opts = {}) {
+    const token = await nfAuth.getToken();
+    const headers = new Headers(opts.headers || {});
+    if (token) headers.set('Authorization', 'Bearer ' + token);
+    if (opts.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+    const res = await nativeFetch(API + path, { ...opts, headers });
+    return res.json().catch(() => ({ success: false, error: 'Bad response' }));
+  }
+
+  async function loadProfile() {
+    const d = await api('/api/me');
+    if (d && d.success && d.user) state.profile = d;
+    renderTopbar();
+    return state.profile;
+  }
+
+  async function openProfile() {
+    const u = state.user;
+    if (!u) return;
+    const p = (await loadProfile()) || { user: {}, stats: {} };
+    const pu = p.user || {}, st = p.stats || {};
+    const providerName = { 'google.com': 'Google', password: 'Email & password' }[pu.provider || ''] || pu.provider || '-';
+    const lim = (used, limit) => `${used ?? 0}${limit ? ' / ' + limit : ''}`;
+    const since = pu.created_at ? new Date(pu.created_at).toLocaleDateString() : '-';
+    const isPassword = (u.providerData || []).some(x => x.providerId === 'password');
+    const m = modal('nfaProfile', '👤 Your profile', `
+      ${!u.emailVerified && isPassword ? `<div class="nfa-warnbox">Please verify <b>${esc(u.email)}</b>: open the link we emailed you. Builds unlock once it's verified.
+        <div class="nfa-row"><button class="btn btn-secondary" id="nfaResend" type="button">Resend email</button>
+        <button class="btn btn-secondary" id="nfaVerified" type="button">I've verified</button></div></div>` : ''}
+      <div class="nfa-prof-head"><div class="nfa-avatar">${avatarHtml(u, pu.picture)}</div>
+        <div><div style="font-weight:800;font-size:1.1rem">${esc(pu.name || u.displayName || 'No name yet')}
+          ${pu.role === 'admin' ? '<span class="nfa-badge admin">Admin</span>' : ''}</div>
+          <div class="muted">${esc(u.email)} ${u.emailVerified ? '<span class="nfa-badge ok">Verified</span>' : '<span class="nfa-badge warn">Not verified</span>'}</div>
+          <div class="muted" style="font-size:.82rem">Signed in with ${esc(providerName)} · member since ${esc(since)}</div></div></div>
+      <label class="nfa-field">Display name<input id="nfaProfName" maxlength="80" value="${esc(pu.name || u.displayName || '')}"></label>
+      <div class="nfa-stats">
+        <div class="nfa-stat"><b>${st.projects ?? 0}</b><span>Your projects</span></div>
+        <div class="nfa-stat"><b>${st.liveSites ?? 0}</b><span>Live sites</span></div>
+        <div class="nfa-stat"><b>${lim(st.buildsToday, st.buildLimit)}</b><span>Builds today${st.buildLimit ? '' : ' (no limit)'}</span></div>
+        <div class="nfa-stat"><b>${lim(st.copilotToday, st.copilotLimit)}</b><span>Copilot edits today${st.copilotLimit ? '' : ' (no limit)'}</span></div>
+      </div>
+      <div class="nfa-msg" id="nfaProfMsg"></div>`,
+      `${isPassword ? '<button class="btn btn-secondary" id="nfaChangePass" type="button">Change password</button>' : ''}
+       <span class="spacer"></span>
+       <button class="btn btn-secondary" id="nfaSignOut" type="button">Sign out</button>
+       <button class="btn btn-primary" id="nfaSaveProf" type="button">Save</button>`);
+    const msg = (t, cls = 'ok') => { const el = $('nfaProfMsg'); el.textContent = t; el.className = 'nfa-msg ' + cls; };
+    m.querySelector('#nfaSignOut').addEventListener('click', doSignOut);
+    m.querySelector('#nfaSaveProf').addEventListener('click', async () => {
+      const name = $('nfaProfName').value.trim();
+      try {
+        await fb.mod.updateProfile(fb.auth.currentUser, { displayName: name });
+        const d = await api('/api/me', { method: 'PUT', body: JSON.stringify({ name }) });
+        if (!d.success) throw new Error(d.error);
+        state.profile = d;
+        renderTopbar();
+        msg('Saved.');
+      } catch (e) { msg(friendly(e), 'error'); }
+    });
+    const cp = m.querySelector('#nfaChangePass');
+    if (cp) cp.addEventListener('click', async () => {
+      try { await fb.mod.sendPasswordResetEmail(fb.auth, u.email); msg('We emailed you a link to set a new password.'); }
+      catch (e) { msg(friendly(e), 'error'); }
+    });
+    const rs = m.querySelector('#nfaResend');
+    if (rs) rs.addEventListener('click', async () => {
+      try { await fb.mod.sendEmailVerification(fb.auth.currentUser); msg('Verification email sent.'); }
+      catch (e) { msg(friendly(e), 'error'); }
+    });
+    const vf = m.querySelector('#nfaVerified');
+    if (vf) vf.addEventListener('click', async () => {
+      await fb.auth.currentUser.reload();
+      await fb.auth.currentUser.getIdToken(true);
+      state.user = fb.auth.currentUser;
+      if (state.user.emailVerified) { msg('Thanks, your email is verified.'); setTimeout(openProfile, 600); }
+      else msg("Not verified yet. Open the link in the email first (check spam).", 'error');
+    });
+  }
+
+  async function doSignOut() {
+    try {
+      // the next person on this browser must not see this user's saved deploys / repos / last project
+      Object.keys(localStorage).filter(k => k.startsWith('nova_')).forEach(k => localStorage.removeItem(k));
+      Object.keys(sessionStorage).filter(k => k.startsWith('nova_')).forEach(k => sessionStorage.removeItem(k));
+      await fb.mod.signOut(fb.auth);
+    } finally { location.reload(); }
+  }
+
+  // ------------------------------------------------------------ one-time setup (this computer only)
+  function offerSetup() {
+    const host = document.querySelector('.topbar-actions');
+    if (!host || $('nfaSetupBtn')) return;
+    const b = document.createElement('button');
+    b.id = 'nfaSetupBtn';
+    b.type = 'button';
+    b.className = 'btn btn-secondary';
+    b.textContent = '👤 Set up sign-in';
+    b.title = 'Add accounts (email, Google) with free Firebase Authentication';
+    b.addEventListener('click', openSetup);
+    host.insertBefore(b, host.firstChild);
+  }
+
+  function openSetup() {
+    const m = modal('nfaSetup', '👤 Set up sign-in (Firebase, free)', `
+      <p class="muted" style="margin-top:0">In <a href="https://console.firebase.google.com" target="_blank" rel="noopener">Firebase console</a>:
+      create a project, enable <b>Authentication → Email/Password</b> and <b>Google</b>, then
+      <b>Project settings → Your apps → Web (&lt;/&gt;)</b> and copy these values. They are public by design.</p>
+      <label class="nfa-field">apiKey<input id="nfsApiKey" class="mono" placeholder="AIza..."></label>
+      <label class="nfa-field">authDomain<input id="nfsDomain" class="mono" placeholder="your-project.firebaseapp.com"></label>
+      <label class="nfa-field">projectId<input id="nfsProject" class="mono" placeholder="your-project"></label>
+      <label class="nfa-field">appId<input id="nfsApp" class="mono" placeholder="1:123:web:abc"></label>
+      <label class="nfa-field">Admin email (your account)<input id="nfsAdmin" type="email" placeholder="you@example.com"></label>
+      <p class="muted" style="font-size:.82rem">Tip: paste the whole <code>firebaseConfig = {...}</code> block into apiKey and the fields fill themselves.</p>
+      <div class="nfa-msg" id="nfsMsg"></div>`,
+      '<span class="spacer"></span><button class="btn btn-primary" id="nfsSave" type="button">Turn on sign-in</button>');
+    $('nfsApiKey').addEventListener('paste', e => {
+      const t = (e.clipboardData || window.clipboardData).getData('text');
+      const pick = k => (t.match(new RegExp(k + '\\s*:\\s*["\']([^"\']+)')) || [])[1];
+      if (pick('apiKey')) {
+        e.preventDefault();
+        $('nfsApiKey').value = pick('apiKey') || '';
+        $('nfsDomain').value = pick('authDomain') || '';
+        $('nfsProject').value = pick('projectId') || '';
+        $('nfsApp').value = pick('appId') || '';
+      }
+    });
+    m.querySelector('#nfsSave').addEventListener('click', async () => {
+      const body = { apiKey: $('nfsApiKey').value.trim(), authDomain: $('nfsDomain').value.trim(),
+                     projectId: $('nfsProject').value.trim(), appId: $('nfsApp').value.trim(),
+                     adminEmail: $('nfsAdmin').value.trim() };
+      const d = await api('/api/auth/config', { method: 'POST', body: JSON.stringify(body) });
+      const el = $('nfsMsg');
+      if (!d.success) { el.textContent = d.error || 'Could not save'; el.className = 'nfa-msg error'; return; }
+      el.textContent = 'Sign-in is on. Reloading...';
+      el.className = 'nfa-msg ok';
+      setTimeout(() => location.reload(), 800);
+    });
+  }
+
+  // ------------------------------------------------------------ boot
+  async function boot() {
+    injectUi();
+    let cfg;
+    try {
+      cfg = await nativeFetch(API + '/api/auth/config').then(r => r.json());
+    } catch (e) {
+      resolveReady(null);
+      return;
+    }
+    if (!cfg || !cfg.enabled) {
+      if (cfg && cfg.canSetup) offerSetup();
+      resolveReady(null);
+      return;
+    }
+    state.enabled = true;
+    try {
+      const [appMod, authMod] = await Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js')]);
+      const app = appMod.initializeApp(cfg.config);
+      const auth = authMod.getAuth(app);
+      fb = { auth, mod: authMod };
+    } catch (e) {
+      document.body.insertAdjacentHTML('beforeend', '<div class="nfa-gate"><div class="nfa-card"><h2>Sign-in is unavailable</h2><p class="sub">Could not load Firebase. Check your internet connection and reload.</p></div></div>');
+      return;
+    }
+    fb.mod.onAuthStateChanged(fb.auth, async user => {
+      state.user = user;
+      if (!user) { state.profile = null; renderTopbar(); showSignIn(); return; }
+      hideSignIn();
+      renderTopbar();
+      await loadProfile();
+      resolveReady(user);
+    });
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})();

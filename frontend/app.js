@@ -128,13 +128,24 @@ document.addEventListener('DOMContentLoaded', () => {
   window.fetch = async (input, init = {}) => {
     const url = typeof input === 'string' ? input : (input && input.url) || '';
     if (!url.startsWith(GENERATOR_API + '/api/')) return nativeFetch(input, init);
-    const withToken = () => {
+    const isPublic = /\/api\/(health|auth\/config)$/.test(url.split('?')[0]);
+    if (window.nfAuth && !isPublic) await window.nfAuth.ready;   // wait for sign-in (if accounts are on)
+    const withToken = async (force) => {
       const headers = new Headers(init.headers || {});
       const tok = sessionStorage.getItem('nova_api_token');
       if (tok) headers.set('X-API-Key', tok);
+      const idToken = window.nfAuth ? await window.nfAuth.getToken(force) : null;
+      if (idToken) headers.set('Authorization', 'Bearer ' + idToken);
       return nativeFetch(input, { ...init, headers });
     };
     let res = await withToken();
+    if (res.status === 401 && window.nfAuth && window.nfAuth.enabled) {
+      const b = await res.clone().json().catch(() => ({}));
+      if (b.authRequired) {
+        res = await withToken(true);              // refresh an expired token once
+        if (res.status === 401) window.nfAuth.requireSignIn();
+      }
+    }
     if (res.status === 401) {
       const body = await res.clone().json().catch(() => ({}));
       if (String(body.error || '').includes('X-API-Key')) {
@@ -1027,10 +1038,13 @@ ${html}
       if (data.success && Array.isArray(data.projects)) {
         // clear
         existingProjectsSelect.innerHTML = '<option value="">-- select project --</option>';
+        const live = {};
+        (data.details || []).forEach(d => { if (d && d.liveUrl) live[d.name] = d.liveUrl; });
         data.projects.forEach(name => {
           const opt = document.createElement('option');
           opt.value = name;
-          opt.textContent = name;
+          opt.textContent = live[name] ? `🟢 ${name}  (live)` : name;
+          if (live[name]) opt.title = live[name];
           existingProjectsSelect.appendChild(opt);
         });
         if (data.projects.length) {
@@ -1530,6 +1544,32 @@ ${html}
     if (/(auth|login|signup|logout|profile)/.test(text)) return "auth";
     if (/(order|cart|history|database|backend|api|route)/.test(text)) return "data";
     return "feature";
+  }
+
+  const agentUndoBtn = document.getElementById('agentUndoBtn');
+  if (agentUndoBtn) {
+    agentUndoBtn.addEventListener('click', async () => {
+      if (!lastGeneratedProjectName || isMutating) return;
+      agentUndoBtn.disabled = true;
+      try {
+        const res = await fetch(`${GENERATOR_API}/api/projects/${encodeURIComponent(lastGeneratedProjectName)}/undo`, { method: 'POST' });
+        const data = await res.json().catch(() => ({}));
+        if (!data.success || !data.code) throw new Error(data.error || `HTTP ${res.status}`);
+        const merged = normalizeCodeResponse(data.code);
+        lastStableCode = merged;
+        try { localStorage.setItem('nova_lastProject', JSON.stringify({ name: lastGeneratedProjectName, code: lastStableCode })); } catch (e) {}
+        updateCodePanels(merged);
+        updateGenerationInsights(merged);
+        updatePreview(merged.html, merged.css, merged.js);
+        const msg = data.assistantMessage + (data.remaining ? ` (${data.remaining} more step${data.remaining > 1 ? 's' : ''} can be undone)` : '');
+        notify(msg, 'success');
+        try { appendAgentMessage('↶ ' + msg, 'agent'); } catch (e) {}
+      } catch (err) {
+        notify('Undo: ' + err.message, 'error');
+      } finally {
+        agentUndoBtn.disabled = false;
+      }
+    });
   }
 
   async function addFeature(featureDescription) {

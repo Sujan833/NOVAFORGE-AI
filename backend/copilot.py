@@ -3,6 +3,8 @@
 import html as html_lib
 import json
 import re
+import shutil
+import time
 from difflib import SequenceMatcher
 
 import project_writer as pw
@@ -28,12 +30,64 @@ def _load(safe_name: str):
     return files, doc
 
 
-def _save(safe_name: str, files: dict, new_doc: str) -> dict:
+HISTORY_DIR = ".history"
+HISTORY_KEEP = 20
+_SNAPSHOT_FILES = ("index.html", "style.css", "app.js")
+
+
+def _snapshot(safe_name: str, label: str):
+    """Keep the current frontend files so a Copilot change can be undone."""
+    pdir = pw.project_dir(safe_name)
+    hist = pdir / HISTORY_DIR
+    stamp = time.strftime("%Y%m%d-%H%M%S") + f"-{int(time.time() * 1000) % 1000:03d}"
+    target = hist / stamp
+    target.mkdir(parents=True, exist_ok=True)
+    for name in _SNAPSHOT_FILES:
+        src = pdir / name
+        if src.exists():
+            (target / name).write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
+    (target / "label.txt").write_text(label[:200], encoding="utf-8")
+    versions = sorted(p for p in hist.iterdir() if p.is_dir())
+    for old in versions[:-HISTORY_KEEP]:
+        shutil.rmtree(old, ignore_errors=True)
+
+
+def list_versions(safe_name: str) -> list:
+    hist = pw.project_dir(safe_name) / HISTORY_DIR
+    if not hist.exists():
+        return []
+    out = []
+    for p in sorted((p for p in hist.iterdir() if p.is_dir()), reverse=True):
+        label = (p / "label.txt").read_text(encoding="utf-8") if (p / "label.txt").exists() else ""
+        out.append({"id": p.name, "label": label})
+    return out
+
+
+def undo(safe_name: str) -> dict:
+    """Restore the files as they were before the last Copilot change."""
+    hist = pw.project_dir(safe_name) / HISTORY_DIR
+    versions = sorted(p for p in hist.iterdir() if p.is_dir()) if hist.exists() else []
+    if not versions:
+        raise CopilotError("Nothing to undo yet", 404)
+    last = versions[-1]
+    files = {n: (last / n).read_text(encoding="utf-8") for n in _SNAPSHOT_FILES if (last / n).exists()}
+    pw.write_project(safe_name, files)
+    label = (last / "label.txt").read_text(encoding="utf-8") if (last / "label.txt").exists() else ""
+    shutil.rmtree(last, ignore_errors=True)
+    cur, _ = _load(safe_name)
+    return {"success": True, "assistantMessage": f"Undid: {label or 'last change'}",
+            "remaining": len(versions) - 1,
+            "code": {"html": cur.get("index.html", ""), "css": cur.get("style.css", ""), "js": cur.get("app.js", ""),
+                     "backend": cur.get("server.py", "")}}
+
+
+def _save(safe_name: str, files: dict, new_doc: str, label: str = "Copilot change") -> dict:
     new_doc, _ = val.apply_rule_fixes(new_doc, safe_name)
     report = val.validate(new_doc, backend_code=files.get("server.py"), uses_backend="/api/" in files.get("server.py", ""))
     if not report.passed:
         raise CopilotError("The change produced an invalid page: " + "; ".join(report.failures[:4]), 422)
     page, css, js = val.split_document(new_doc)
+    _snapshot(safe_name, label)
     pw.write_project(safe_name, {"index.html": page, "style.css": css, "app.js": js})
     return {
         "html": page, "css": css, "js": js, "backend": files.get("server.py", ""),
@@ -136,7 +190,7 @@ RULES:
             edits, summary = parsed
             new_doc, applied, missed = _apply_edits(doc, edits)
             if applied and not missed and new_doc != doc:
-                code = _save(safe_name, files, new_doc)
+                code = _save(safe_name, files, new_doc, instruction)
                 msg = summary or "Change applied."
                 return {"success": True, "mode": "scoped", "assistantMessage": f"{msg} ({applied} edit(s))",
                         "code": code}
@@ -162,7 +216,7 @@ RULES:
     similarity = SequenceMatcher(None, doc, new_doc, autojunk=False).quick_ratio()
     if not broad and similarity < 0.35:
         raise CopilotError("Copilot attempted a broad rewrite. Ask for a 'redesign' to allow major changes.", 409)
-    code = _save(safe_name, files, new_doc)
+    code = _save(safe_name, files, new_doc, instruction)
     return {"success": True, "mode": "redesign" if broad else "scoped", "assistantMessage": "Change applied.", "code": code}
 
 
@@ -195,4 +249,4 @@ def add_image(safe_name: str, feature: str, image_data: str) -> dict:
         if idx == -1:
             idx = doc.lower().rfind("</body>")
         new_doc = doc[:idx] + block + doc[idx:]
-    return {"success": True, "code": _save(safe_name, files, new_doc)}
+    return {"success": True, "code": _save(safe_name, files, new_doc, "Added image: " + (feature or "")[:80])}

@@ -35,6 +35,10 @@ an offline "studio" build (planner + renderer) keeps the builder usable, and the
 - **Copilot**: targeted AI edits in seconds (the AI returns small edits instead of rewriting the page).
 - **Ship it**: Push to GitHub (creates the repo under the token's account) and one-click Render deploy
   with live status, a "Live" card with the URL, and automatic resume of suspended services.
+- **Accounts (optional, free)**: sign in with email + password or Google, forgot-password and verification
+  emails, a profile page (name, photo, projects, live sites, today's usage). Each user only sees their own
+  projects; daily fair-use limits per user; only admins change the server's AI keys.
+- **Copilot undo**: every Copilot change keeps the previous version (last 20); "Undo last change" restores it.
 
 Every generated project contains:
 
@@ -105,6 +109,44 @@ localhost, or with `NOVAFORGE_API_TOKEN` set.
 Without a key the builder still works using the offline studio engine; the header badge
 shows which engine is active. Click the badge to test the AI connection (`/api/test-ai`).
 
+## Accounts: sign-in with email or Google (free, optional)
+
+NovaForge uses **Firebase Authentication** (free Spark plan, no card, never sleeps) for its own users.
+Without it, NovaForge runs as a single-user app on your computer, as before.
+
+1. Open the [Firebase console](https://console.firebase.google.com), **Add project** (Analytics can be off).
+2. **Build > Authentication > Get started > Sign-in method**: enable **Email/Password** and **Google**.
+3. **Project settings > Your apps > Web (`</>`)**: register an app and copy `apiKey`, `authDomain`,
+   `projectId`, `appId` (these are public by design; no service-account secret is needed).
+4. **Authentication > Settings > Authorized domains**: make sure `localhost` and `127.0.0.1` are listed, and
+   later add your live domain.
+5. In NovaForge click **Set up sign-in** (top bar, shown on this computer only), paste the whole
+   `firebaseConfig = {...}` block into the first field, add your admin email and press **Turn on sign-in**.
+   Or put `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_PROJECT_ID`, `FIREBASE_APP_ID` and
+   `NOVAFORGE_ADMIN_EMAILS` in `backend\.env`.
+
+What you get: sign-in / create account / forgot password / Google, verification emails, a profile (avatar
+button, top right) with display name, sign-in method, verified badge, your projects and live sites and today's
+usage, change password and sign out. The server verifies every request's Firebase ID token against Google's
+public keys, stores profiles and project ownership in `accounts.db`, keeps each user's projects private
+(admins see all), stops two users' projects with the same name from overwriting each other (`Name-2`), and
+applies `DAILY_BUILD_LIMIT` (15) and `DAILY_COPILOT_LIMIT` (60) per user per day. Email/password users must
+verify their email before building (`REQUIRE_VERIFIED_EMAIL`).
+
+## Hosting NovaForge itself (always on)
+
+Free web plans sleep when idle, and NovaForge needs a disk for projects. Options:
+
+- **Free**: an Oracle Cloud "Always Free" VM. Install Docker, then
+  `docker build -t novaforge .` and
+  `docker run -d --restart unless-stopped -p 80:8000 -v novaforge-data:/data --env-file backend/.env novaforge`
+  (put HTTPS in front with Caddy or nginx, and add the domain to Firebase authorized domains).
+- **Paid, simplest**: Railway Hobby or Render Starter with a disk mounted at `/data` and
+  `NOVAFORGE_DATA_DIR=/data` (`backend/render.yaml` and the `Dockerfile` are ready).
+
+Always turn on accounts (above) before putting NovaForge on the internet; otherwise anyone with the URL can use
+your AI key.
+
 ## Using the app
 
 1. **Generate Your Project**: enter project name and description, pick the application type (Auto-detect,
@@ -143,13 +185,17 @@ shows which engine is active. Click the badge to test the AI connection (`/api/t
 | POST | `/api/deploy/prepare` | copy project into `deploy_target/` |
 | POST | `/api/deploy` | `{projectName, repo?}` + header `X-Render-Api-Key` (or `RENDER_API_KEY`) |
 | GET | `/api/deploy-status?service_id=&deploy_id=&project=` | Render deploy status (saved with the project) |
+| GET/POST | `/api/auth/config` | public Firebase web config / one-time sign-in setup (this computer or admin) |
+| GET/PUT | `/api/me` | signed-in user's profile and usage; update display name |
+| GET | `/api/projects/<name>/history` | Copilot versions that can be restored |
+| POST | `/api/projects/<name>/undo` | restore the version before the last Copilot change |
 | GET | `/api/metrics` | functional accuracy, average validation metrics, deployment success rate |
 
 ## Tests and evaluation
 
 ```powershell
 cd backend
-.venv\Scripts\python -m pytest -q      # 56 tests
+.venv\Scripts\python -m pytest -q      # 62 tests
 python evaluate.py --limit 6      # generates benchmark apps and measures functional accuracy
 ```
 
@@ -161,9 +207,10 @@ frontend is served, its backend API passes the smoke tests, its structure is com
 ## Security notes
 
 - The server binds to `127.0.0.1` with debug off by default; CORS only allows localhost origins.
-- Set `NOVAFORGE_API_TOKEN` to require an `X-API-Key` header on every API call (needed if you host it).
+- With accounts on, every API call except health needs a valid Firebase ID token (`Authorization: Bearer`).
+  `NOVAFORGE_API_TOKEN` still works as an extra shared secret (`X-API-Key`).
 - The preview iframe is sandboxed without `allow-same-origin`, so generated code cannot read the
-  builder's storage. Render keys are kept in memory only; GitHub tokens are never written to `.git/config`.
+  builder's storage. Render keys are kept for the browser tab only (sessionStorage); GitHub tokens are never written to `.git/config`.
 - Generated backends hash passwords (werkzeug) and use parameterised SQL.
 
 ## Design decisions vs. the report

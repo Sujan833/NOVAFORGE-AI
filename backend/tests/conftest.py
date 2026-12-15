@@ -62,6 +62,9 @@ def isolated_dirs(tmp_path, monkeypatch):
     monkeypatch.setattr(Config, "SQLITE_PATH", tmp_path / "novaforge.db")
     monkeypatch.setattr(Config, "GEMINI_API_KEY", "")
     monkeypatch.setattr(Config, "API_TOKEN", "")
+    monkeypatch.setattr(Config, "ACCOUNTS_DB", tmp_path / "accounts.db")
+    monkeypatch.setattr(Config, "FIREBASE_PROJECT_ID", "")   # sign-in off unless a test turns it on
+    monkeypatch.setattr(Config, "FIREBASE_API_KEY", "")
     Config.GENERATED_ROOT.mkdir()
     Config.DEPLOY_TARGET.mkdir()
     return tmp_path

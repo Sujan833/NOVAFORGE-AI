@@ -27,7 +27,7 @@ import requests
 import project_writer as pw
 from config import Config
 
-EXCLUDE = {"database.db", "uploads", ".git", "__pycache__"}
+EXCLUDE = {"database.db", "uploads", ".git", "__pycache__", ".history"}
 RENDER_API = "https://api.render.com/v1"
 GITHUB_API = "https://api.github.com"
 

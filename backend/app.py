@@ -60,23 +60,27 @@ from config import Config
 from pipeline import GenerationPipeline
 from prompt_builder import PROJECT_TYPES, safe_project_name
 from storage import create_store
+import accounts
+from flask import g
 
 VERSION = "2.0.0"
-PUBLIC_API = {"/api/health"}
+PUBLIC_API = {"/api/health", "/api/auth/config"}
 
 
 def create_app(engine: GeminiEngine = None, store=None) -> Flask:
     app = Flask(__name__, static_folder=None)
     app.config["MAX_CONTENT_LENGTH"] = Config.MAX_CONTENT_LENGTH
     CORS(app, resources={r"/api/*": {"origins": Config.CORS_ORIGINS}},
-         allow_headers=["Content-Type", "X-API-Key", "X-Render-Api-Key"])
+         allow_headers=["Content-Type", "X-API-Key", "X-Render-Api-Key", "Authorization"])
 
     Config.GENERATED_ROOT.mkdir(parents=True, exist_ok=True)
     Config.DEPLOY_TARGET.mkdir(parents=True, exist_ok=True)
     engine = EngineManager(engine)
     store = store or create_store()
     pipeline = GenerationPipeline(engine, store)
-    app.extensions["novaforge"] = {"engine": engine, "store": store, "pipeline": pipeline}
+    accts = accounts.AccountStore()
+    app.extensions["novaforge"] = {"engine": engine, "store": store, "pipeline": pipeline, "accounts": accts}
+    _profiles = {}  # uid -> (record, refreshed_at): avoid a database write on every request
 
     # ------------------------------------------------------------ security
     @app.before_request
@@ -88,6 +92,71 @@ def create_app(engine: GeminiEngine = None, store=None) -> Flask:
             if not hmac.compare_digest(supplied, Config.API_TOKEN):
                 return jsonify(success=False, error="Missing or invalid X-API-Key"), 401
         return None
+
+    @app.before_request
+    def require_user():
+        """With Firebase configured, every API call (except health / auth config) needs a signed-in user."""
+        g.user = None
+        if not accounts.enabled() or request.method == "OPTIONS":
+            return None
+        if not request.path.startswith("/api/") or request.path in PUBLIC_API:
+            return None
+        header = request.headers.get("Authorization", "")
+        token = header[7:].strip() if header.startswith("Bearer ") else ""
+        try:
+            claims = accounts.verify_token(token)
+        except accounts.AuthError as exc:
+            return jsonify(success=False, error=str(exc), authRequired=True), exc.status
+        hit = _profiles.get(claims["uid"])
+        if not hit or time.time() - hit[1] > 600 or hit[0].get("emailVerified") != claims["emailVerified"]:
+            hit = (accts.touch_user(claims), time.time())
+            _profiles[claims["uid"]] = hit
+        g.user = dict(hit[0], provider=claims["provider"], emailVerified=claims["emailVerified"])
+        return None
+
+    def uid():
+        return g.user["uid"] if getattr(g, "user", None) else None
+
+    def is_admin():
+        return not accounts.enabled() or bool(getattr(g, "user", None) and g.user.get("role") == "admin")
+
+    def can_access(safe: str) -> bool:
+        if not accounts.enabled():
+            return True
+        owner = accts.owner(safe)
+        return owner == uid() or is_admin()
+
+    def guard(safe: str):
+        if not can_access(safe):
+            abort(404, "Project not found")
+        return safe
+
+    def check_quota(kind: str, limit: int):
+        if not accounts.enabled() or is_admin() or not limit:
+            return None
+        if Config.REQUIRE_VERIFIED_EMAIL and g.user.get("provider") == "password" and not g.user.get("emailVerified"):
+            return jsonify(success=False, error="Please verify your email first: open the link we sent you, then "
+                                                "click 'I've verified' in your profile.", needsVerification=True), 403
+        used = accts.usage(uid(), kind)
+        if used >= limit:
+            what = "website builds" if kind == "build" else "Copilot edits"
+            return jsonify(success=False, error=f"You have used today's {limit} free {what}. "
+                                                "The limit resets at midnight UTC."), 429
+        return None
+
+    def free_project_name(raw) -> str:
+        """Another user's project with the same name is never overwritten: pick Name-2, Name-3..."""
+        base = safe_project_name(str(raw or "Website"))
+        if not accounts.enabled():
+            return base
+        name, n = base, 1
+        while True:
+            owner = accts.owner(name)
+            exists = pw.project_dir(name).exists()
+            if (owner is None and not exists) or owner == uid() or (owner is None and exists and is_admin()):
+                return name
+            n += 1
+            name = f"{base[:56]}-{n}"
 
     @app.after_request
     def security_headers(resp):
@@ -120,7 +189,7 @@ def create_app(engine: GeminiEngine = None, store=None) -> Flask:
 
     @app.route("/<path:filename>")
     def ui_static(filename):
-        if filename.startswith("api/") or filename not in {"app.js", "style.css", "index.html"}:
+        if filename.startswith("api/") or filename not in {"app.js", "auth.js", "style.css", "index.html"}:
             abort(404)
         return send_from_directory(Config.FRONTEND_DIR, filename)
 
@@ -138,8 +207,77 @@ def create_app(engine: GeminiEngine = None, store=None) -> Flask:
         result = engine.test_connection()
         return jsonify(success=result["ok"], **result), (200 if result["ok"] else 503)
 
+    # ------------------------------------------------------------ accounts (Firebase)
+    @app.route("/api/auth/config", methods=["GET"])
+    def auth_config():
+        local = request.remote_addr in ("127.0.0.1", "::1", "localhost")
+        return jsonify(success=True, enabled=accounts.enabled(),
+                       config=accounts.public_config() if accounts.enabled() else None,
+                       canSetup=(not accounts.enabled() and local))
+
+    @app.route("/api/auth/config", methods=["POST"])
+    def set_auth_config():
+        local = request.remote_addr in ("127.0.0.1", "::1", "localhost")
+        if accounts.enabled() and not is_admin():
+            return jsonify(success=False, error="Only an admin can change sign-in settings"), 403
+        if not accounts.enabled() and not local:
+            return jsonify(success=False, error="Sign-in can only be set up from this computer"), 403
+        data = body()
+        vals = {k: str(data.get(k) or "").strip() for k in ("apiKey", "authDomain", "projectId", "appId")}
+        import re as _re
+        if not _re.match(r"^[A-Za-z0-9_-]{20,60}$", vals["apiKey"]) or not _re.match(r"^[a-z0-9-]{4,40}$", vals["projectId"]):
+            return jsonify(success=False, error="Paste the apiKey and projectId from Firebase project settings"), 400
+        vals["authDomain"] = vals["authDomain"] or f"{vals['projectId']}.firebaseapp.com"
+        from settings_store import save_env
+        env = {"FIREBASE_API_KEY": vals["apiKey"], "FIREBASE_AUTH_DOMAIN": vals["authDomain"],
+               "FIREBASE_PROJECT_ID": vals["projectId"], "FIREBASE_APP_ID": vals["appId"]}
+        if data.get("adminEmail"):
+            env["NOVAFORGE_ADMIN_EMAILS"] = str(data["adminEmail"]).strip().lower()[:200]
+            Config.ADMIN_EMAILS = [env["NOVAFORGE_ADMIN_EMAILS"]]
+        save_env(env)
+        Config.FIREBASE_API_KEY, Config.FIREBASE_AUTH_DOMAIN = vals["apiKey"], vals["authDomain"]
+        Config.FIREBASE_PROJECT_ID, Config.FIREBASE_APP_ID = vals["projectId"], vals["appId"]
+        return jsonify(success=True, enabled=True, config=accounts.public_config())
+
+    def _profile_payload():
+        u = g.user
+        mine = accts.projects_of(u["uid"])
+        live = 0
+        for name in mine:
+            try:
+                if (deployer.load_deploy_info(name) or {}).get("status") == "live":
+                    live += 1
+            except Exception:
+                pass
+        return {"user": {k: u.get(k) for k in ("uid", "email", "name", "picture", "provider", "emailVerified",
+                                               "role", "created_at", "last_login", "settings")},
+                "stats": {"projects": len(mine), "liveSites": live,
+                          "buildsToday": accts.usage(u["uid"], "build"),
+                          "buildLimit": 0 if u.get("role") == "admin" else Config.DAILY_BUILD_LIMIT,
+                          "copilotToday": accts.usage(u["uid"], "copilot"),
+                          "copilotLimit": 0 if u.get("role") == "admin" else Config.DAILY_COPILOT_LIMIT}}
+
+    @app.route("/api/me", methods=["GET"])
+    def me():
+        if not accounts.enabled():
+            return jsonify(success=True, authEnabled=False)
+        return jsonify(success=True, authEnabled=True, **_profile_payload())
+
+    @app.route("/api/me", methods=["PUT", "PATCH"])
+    def update_me():
+        if not accounts.enabled():
+            return jsonify(success=False, error="Sign-in is not set up"), 400
+        data = body()
+        rec = accts.update_profile(uid(), name=data.get("name") if isinstance(data.get("name"), str) else None,
+                                   settings=data.get("settings") if isinstance(data.get("settings"), dict) else None)
+        _profiles.pop(uid(), None)
+        g.user = dict(g.user, **{k: rec[k] for k in ("name", "settings")})
+        return jsonify(success=True, **_profile_payload())
+
     # ------------------------------------------------------------ AI key settings (API key panel)
     def _local_or_token():
+        if accounts.enabled():
+            return is_admin()  # with sign-in on, only the admin manages the server's AI keys
         return bool(Config.API_TOKEN) or request.remote_addr in ("127.0.0.1", "::1", "localhost")
 
     @app.route("/api/settings/ai", methods=["GET"])
@@ -193,8 +331,16 @@ def create_app(engine: GeminiEngine = None, store=None) -> Flask:
     # ------------------------------------------------------------ generation
     @app.route("/api/generate", methods=["POST"])
     def generate():
+        payload = body()
+        blocked = check_quota("build", Config.DAILY_BUILD_LIMIT)
+        if blocked:
+            return blocked
+        payload["projectName"] = free_project_name(payload.get("projectName"))
         try:
-            result = pipeline.run(body())
+            result = pipeline.run(payload)
+            if accounts.enabled():
+                accts.set_owner(result.get("projectName") or payload["projectName"], uid())
+                accts.add_usage(uid(), "build")
         except ValueError as exc:
             return jsonify(success=False, error=str(exc)), 400
         except AIUnavailableError as exc:
@@ -211,6 +357,8 @@ def create_app(engine: GeminiEngine = None, store=None) -> Flask:
         job = jobs[job_id]
         try:
             job["result"] = pipeline.run(payload, log=job["log"])
+            if job.get("uid"):
+                accts.set_owner(job["result"].get("projectName") or payload["projectName"], job["uid"])
             job["status"] = "done"
         except ValueError as exc:
             job.update(status="error", error=str(exc), code=400)
@@ -228,19 +376,28 @@ def create_app(engine: GeminiEngine = None, store=None) -> Flask:
         payload = body()
         if not str(payload.get("description") or "").strip():
             return jsonify(success=False, error="Please describe the website you want."), 400
+        blocked = check_quota("build", Config.DAILY_BUILD_LIMIT)
+        if blocked:
+            return blocked
+        payload["projectName"] = free_project_name(payload.get("projectName"))
+        if accounts.enabled():
+            accts.set_owner(payload["projectName"], uid())  # reserve the name for this user now
+            accts.add_usage(uid(), "build")
         job_id = uuid.uuid4().hex[:12]
         with jobs_lock:
             # forget jobs older than an hour
             for k in [k for k, j in jobs.items() if j.get("finished") and time.time() - j["finished"] > 3600]:
                 jobs.pop(k, None)
             jobs[job_id] = {"status": "running", "log": [], "started": time.time(),
-                            "projectName": payload.get("projectName")}
+                            "projectName": payload.get("projectName"), "uid": uid()}
         threading.Thread(target=_run_job, args=(job_id, payload), daemon=True).start()
         return jsonify(success=True, jobId=job_id)
 
     @app.route("/api/generate/jobs/<job_id>")
     def generate_job(job_id):
         job = jobs.get(job_id)
+        if job and accounts.enabled() and job.get("uid") != uid() and not is_admin():
+            job = None
         if not job:
             return jsonify(success=False, status="missing", error="This build is no longer on the server "
                                                                    "(the server was restarted)."), 404
@@ -256,12 +413,24 @@ def create_app(engine: GeminiEngine = None, store=None) -> Flask:
     def list_projects():
         records = {p["name"]: p for p in store.list_projects()}
         names = pw.list_project_dirs()
-        details = [records.get(n, {"name": n}) for n in names]
+        if accounts.enabled():
+            owners = accts.owned_projects()
+            names = [n for n in names if owners.get(n) == uid() or (is_admin())]
+        details = []
+        for n in names:
+            d = dict(records.get(n, {"name": n}))
+            try:
+                dep = deployer.load_deploy_info(n) or {}
+                if dep.get("status") == "live" and dep.get("url"):
+                    d["liveUrl"] = dep["url"]
+            except Exception:
+                pass
+            details.append(d)
         return jsonify(success=True, projects=names, details=details)
 
     @app.route("/api/projects/<name>")
     def load_project(name):
-        safe = safe_project_name(name)
+        safe = guard(safe_project_name(name))
         files = pw.read_project(safe)
         if not files:
             return jsonify(success=False, error="Project not found"), 404
@@ -293,14 +462,14 @@ def create_app(engine: GeminiEngine = None, store=None) -> Flask:
 
     @app.route("/api/projects/<name>/download")
     def download_project(name):
-        safe = safe_project_name(name)
+        safe = guard(safe_project_name(name))
         data = deployer.build_zip(safe)
         return send_file(io.BytesIO(data), mimetype="application/zip", as_attachment=True,
                          download_name=f"{safe}.zip")
 
     @app.route("/api/projects/<name>/validate", methods=["POST"])
     def revalidate(name):
-        safe = safe_project_name(name)
+        safe = guard(safe_project_name(name))
         files = pw.read_project(safe)
         if not files:
             return jsonify(success=False, error="Project not found"), 404
@@ -326,13 +495,29 @@ def create_app(engine: GeminiEngine = None, store=None) -> Flask:
     def copilot_modify():
         data = body()
         instruction = data.get("instruction") or data.get("featureDescription")
-        return _copilot(copilot.modify, project_name_arg(data.get("projectName")), instruction, engine)
+        safe = guard(project_name_arg(data.get("projectName")))
+        blocked = check_quota("copilot", Config.DAILY_COPILOT_LIMIT)
+        if blocked:
+            return blocked
+        if accounts.enabled():
+            accts.add_usage(uid(), "copilot")
+        return _copilot(copilot.modify, safe, instruction, engine)
 
     @app.route("/api/add-feature-with-image", methods=["POST"])
     def add_feature_with_image():
         data = body()
-        return _copilot(copilot.add_image, project_name_arg(data.get("projectName")),
+        return _copilot(copilot.add_image, guard(project_name_arg(data.get("projectName"))),
                         data.get("featureDescription"), data.get("imageData"))
+
+    @app.route("/api/projects/<name>/history")
+    def project_history(name):
+        safe = guard(safe_project_name(name))
+        return jsonify(success=True, versions=copilot.list_versions(safe))
+
+    @app.route("/api/projects/<name>/undo", methods=["POST"])
+    def project_undo(name):
+        safe = guard(safe_project_name(name))
+        return _copilot(copilot.undo, safe)
 
     # ------------------------------------------------------------ deployment
     def _deploy_error(exc: deployer.DeployError):
@@ -340,7 +525,7 @@ def create_app(engine: GeminiEngine = None, store=None) -> Flask:
 
     @app.route("/api/deploy/prepare", methods=["POST"])
     def deploy_prepare():
-        safe = project_name_arg(body().get("projectName"))
+        safe = guard(project_name_arg(body().get("projectName")))
         try:
             target = deployer.prepare_deploy_target(safe)
         except deployer.DeployError as exc:
@@ -350,7 +535,7 @@ def create_app(engine: GeminiEngine = None, store=None) -> Flask:
     @app.route("/api/push-github", methods=["POST"])
     def push_github():
         data = body()
-        safe = project_name_arg(data.get("projectName"))
+        safe = guard(project_name_arg(data.get("projectName")))
         try:
             res = deployer.push_to_github(safe, data.get("githubUsername"), data.get("repoName"), data.get("token"),
                                           bool(data.get("private")))
@@ -364,7 +549,7 @@ def create_app(engine: GeminiEngine = None, store=None) -> Flask:
     def deploy():
         """Prepare deploy_target, optionally push to GitHub, then deploy on Render."""
         data = body()
-        safe = project_name_arg(data.get("projectName") or (data.get("repo") or "").split("/")[-1])
+        safe = guard(project_name_arg(data.get("projectName") or (data.get("repo") or "").split("/")[-1]))
         steps = []
         try:
             deployer.prepare_deploy_target(safe)
@@ -401,6 +586,10 @@ def create_app(engine: GeminiEngine = None, store=None) -> Flask:
         service_id = request.args.get("service_id", "")
         deploy_id = request.args.get("deploy_id", "")
         project = request.args.get("project", "")
+        if project:
+            guard(safe_project_name(project))
+        elif accounts.enabled() and not is_admin():
+            return jsonify(success=False, error="project is required"), 400
         api_key = request.headers.get("X-Render-Api-Key") or Config.RENDER_API_KEY
         try:
             if not api_key and project:

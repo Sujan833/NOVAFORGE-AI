@@ -359,6 +359,8 @@
     <div class="modal-content modal-wide">
         <div class="modal-header">
             <h3>🤖 Copilot</h3>
+            <span class="spacer"></span>
+            <button id="agentUndoBtn" class="btn btn-sm btn-secondary" type="button" title="Restore the site as it was before the last Copilot change" style="margin-right:.5rem">↶ Undo last change</button>
             <button id="agentCloseBtn" class="modal-close" type="button" aria-label="Close">&times;</button>
         </div>
         <div id="agentMessages" class="agent-messages"></div>
@@ -401,6 +403,7 @@
 <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+<script src="./auth.js"></script>
 <script src="./app.js"></script>
 </body>
 </html>
