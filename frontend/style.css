@@ -645,3 +645,55 @@ a { color: var(--text); text-underline-offset: 3px; }
 .dropzone { border-width: 1px; }
 .dropzone-icon .nf-icon { width: 28px; height: 28px; color: var(--text-2); }
 .toast { border-left-color: var(--text-3); }
+
+/* =====================================================================
+   Brand logo, home page structure, footer credit
+   ===================================================================== */
+:root { --brand: #7cc8f8; }
+[data-theme="light"] { --brand: #0369a1; }
+.brand-logo { width: 34px; height: 34px; flex: none; display: block; filter: drop-shadow(0 2px 6px rgba(56, 189, 248, 0.25)); }
+.nfa-brand .brand-logo { width: 32px; height: 32px; }
+.gradient-text { color: var(--brand); }
+.eyebrow-dot { background: var(--brand); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 22%, transparent); }
+.window-code .c-k { color: var(--brand); }
+
+.hero-stats { display: grid; grid-template-columns: repeat(4, auto); justify-content: start; gap: 0 2rem; margin: 1.8rem 0 0; padding: 1.1rem 0 0; border-top: 1px solid var(--border); }
+.hero-stats div { display: flex; flex-direction: column; }
+.hero-stats dt { font-weight: 600; font-size: 1.05rem; letter-spacing: -0.02em; }
+.hero-stats dd { margin: 0; color: var(--text-3); font-size: 0.78rem; }
+
+.section-kicker { display: block; font: 500 0.72rem var(--mono); text-transform: uppercase; letter-spacing: 0.12em; color: var(--brand); margin-bottom: 0.5rem; }
+.workflow, .tools { padding: 2rem 0 1.5rem; }
+.flow { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0;
+  border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+.flow-step { display: flex; gap: 1rem; padding: 1.3rem 1.3rem 1.4rem; outline: 1px solid var(--border); transition: background .2s; }
+.flow-step:hover { background: var(--tint); }
+.flow-num { font: 500 0.8rem var(--mono); color: var(--brand); padding-top: 0.15rem; flex: none; }
+.flow-body h3 { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 0.4rem; font-size: 0.98rem; font-weight: 600; }
+.flow-body h3 .nf-icon { width: 16px; height: 16px; color: var(--text-2); }
+.flow-body p { margin: 0; color: var(--text-2); font-size: 0.88rem; line-height: 1.6; }
+.flow-body b { color: var(--text); font-weight: 600; }
+.feature-grid { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 1180px) { .feature-grid { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 640px) { .feature-grid { grid-template-columns: 1fr; } }
+.tool-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.75rem; }
+.tool { display: flex; gap: 0.85rem; padding: 1rem 1.1rem; border: 1px solid var(--border); border-radius: var(--radius); }
+.tool > .nf-icon { width: 18px; height: 18px; margin-top: 0.15rem; color: var(--text-2); }
+.tool h3 { margin: 0 0 0.25rem; font-size: 0.92rem; font-weight: 600; }
+.tool p { margin: 0; color: var(--text-2); font-size: 0.85rem; }
+.stack-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1.1rem; }
+.stack-row span { font: 500 0.75rem var(--mono); color: var(--text-3); border: 1px solid var(--border); border-radius: 999px; padding: 0.3rem 0.7rem; }
+
+.footer { display: flex; flex-direction: column; align-items: center; gap: 0.45rem; padding: 1.6rem 1.25rem 1.8rem; }
+.footer-brand { display: flex; align-items: center; gap: 0.5rem; color: var(--text); font-weight: 600; font-size: 0.9rem; }
+.footer-brand img { width: 22px; height: 22px; }
+.footer-brand .muted { font-weight: 400; }
+.footer-contact { color: var(--text-2); }
+.footer-contact a { display: inline-flex; align-items: center; gap: 0.3rem; color: var(--text); text-decoration: none; border-bottom: 1px solid var(--border-strong); }
+.footer-contact a:hover { border-bottom-color: var(--text); }
+.footer-copy { font-family: var(--mono); font-size: 0.72rem; color: var(--text-3); }
+.watermark { position: fixed; right: 14px; bottom: 12px; z-index: 40; display: flex; align-items: center; gap: 0.4rem; pointer-events: none;
+  font: 500 0.68rem var(--mono); color: var(--text); opacity: 0.32; letter-spacing: 0.02em; }
+.watermark img { width: 16px; height: 16px; }
+@media (max-width: 900px) { .hero-stats { grid-template-columns: repeat(2, auto); gap: 0.8rem 2rem; } }
+@media (max-width: 640px) { .watermark { display: none; } .flow { grid-template-columns: 1fr; } }

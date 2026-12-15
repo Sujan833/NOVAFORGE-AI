@@ -1,6 +1,7 @@
 // Line icons come from icons.js; keep working (without icons) if it did not load.
 if (typeof window.nfIcon !== "function") window.nfIcon = function () { return ""; };
 
+const _fy = document.getElementById("footerYear"); if (_fy) _fy.textContent = new Date().getFullYear();
 let lastGeneratedProjectName = "";
 
 // =====================
