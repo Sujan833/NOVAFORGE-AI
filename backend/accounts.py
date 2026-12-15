@@ -8,13 +8,13 @@ a small local record per user: profile, which projects they own, and daily usage
 
 import json
 import os
-import sqlite3
 import threading
 import time
 from datetime import datetime, timezone
 from typing import Dict, List, Optional
 
 from config import Config
+from db import Database
 
 
 def _now() -> str:
@@ -105,32 +105,35 @@ def verify_token(token: str) -> dict:
 
 
 # ---------------------------------------------------------------- local account store
+_ACCOUNT_TABLES = """
+CREATE TABLE IF NOT EXISTS users (
+    uid TEXT PRIMARY KEY, email TEXT, name TEXT, picture TEXT, provider TEXT,
+    email_verified INTEGER DEFAULT 0, role TEXT DEFAULT 'user',
+    created_at TEXT, last_login TEXT, settings TEXT DEFAULT '{}'
+);
+CREATE TABLE IF NOT EXISTS project_owners (
+    project TEXT PRIMARY KEY, uid TEXT NOT NULL, created_at TEXT
+);
+CREATE INDEX IF NOT EXISTS project_owners_uid ON project_owners (uid);
+CREATE TABLE IF NOT EXISTS usage (
+    uid TEXT, day TEXT, kind TEXT, count INTEGER DEFAULT 0, PRIMARY KEY (uid, day, kind)
+)
+"""
+
+
 class AccountStore:
-    def __init__(self, path=None):
-        self.path = str(path or Config.ACCOUNTS_DB)
-        os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
-        self._lock = threading.Lock()
-        with self._conn() as c:
-            c.executescript(
-                """
-                CREATE TABLE IF NOT EXISTS users (
-                    uid TEXT PRIMARY KEY, email TEXT, name TEXT, picture TEXT, provider TEXT,
-                    email_verified INTEGER DEFAULT 0, role TEXT DEFAULT 'user',
-                    created_at TEXT, last_login TEXT, settings TEXT DEFAULT '{}'
-                );
-                CREATE TABLE IF NOT EXISTS project_owners (
-                    project TEXT PRIMARY KEY, uid TEXT NOT NULL, created_at TEXT
-                );
-                CREATE TABLE IF NOT EXISTS usage (
-                    uid TEXT, day TEXT, kind TEXT, count INTEGER DEFAULT 0, PRIMARY KEY (uid, day, kind)
-                );
-                """
-            )
+    """Profiles, project ownership and daily usage. SQLite file locally; PostgreSQL when DATABASE_URL is set."""
+
+    def __init__(self, path=None, url=None):
+        sqlite_path = str(path or Config.ACCOUNTS_DB)
+        self.db = Database(sqlite_path=sqlite_path, url=url if url is not None else ("" if path else None))
+        if not self.db.pg:
+            os.makedirs(os.path.dirname(sqlite_path) or ".", exist_ok=True)
+        self._lock = self.db.lock
+        self.db.script(_ACCOUNT_TABLES, _ACCOUNT_TABLES)
 
     def _conn(self):
-        conn = sqlite3.connect(self.path, timeout=10)
-        conn.row_factory = sqlite3.Row
-        return conn
+        return self.db.connect()
 
     # users
     def touch_user(self, u: dict) -> dict:
@@ -139,11 +142,11 @@ class AccountStore:
             row = c.execute("SELECT * FROM users WHERE uid = ?", (u["uid"],)).fetchone()
             admins = {e.strip().lower() for e in Config.ADMIN_EMAILS if e.strip()}
             if row is None:
-                first = c.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
+                first = c.execute("SELECT COUNT(*) AS n FROM users").fetchone()["n"] == 0
                 role = "admin" if (u["email"] in admins or (first and not admins)) else "user"
                 c.execute(
                     "INSERT INTO users (uid, email, name, picture, provider, email_verified, role, created_at, last_login)"
-                    " VALUES (?,?,?,?,?,?,?,?,?)",
+                    " VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT (uid) DO NOTHING",
                     (u["uid"], u["email"], u["name"], u["picture"], u["provider"], int(u["emailVerified"]), role,
                      _now(), _now()),
                 )
@@ -187,12 +190,12 @@ class AccountStore:
 
     def set_owner(self, project: str, uid: str):
         with self._lock, self._conn() as c:
-            c.execute("INSERT OR REPLACE INTO project_owners (project, uid, created_at) VALUES (?,?,?)",
-                      (project, uid, _now()))
+            c.execute("INSERT INTO project_owners (project, uid, created_at) VALUES (?,?,?) "
+                      "ON CONFLICT (project) DO UPDATE SET uid = excluded.uid", (project, uid, _now()))
 
     def projects_of(self, uid: str) -> List[str]:
         with self._conn() as c:
-            return [r["project"] for r in c.execute("SELECT project FROM project_owners WHERE uid = ?", (uid,))]
+            return [r["project"] for r in c.execute("SELECT project FROM project_owners WHERE uid = ? ORDER BY created_at DESC", (uid,))]
 
     def owned_projects(self) -> Dict[str, str]:
         with self._conn() as c:
@@ -207,4 +210,4 @@ class AccountStore:
     def add_usage(self, uid: str, kind: str):
         with self._lock, self._conn() as c:
             c.execute("INSERT INTO usage (uid, day, kind, count) VALUES (?,?,?,1) "
-                      "ON CONFLICT(uid, day, kind) DO UPDATE SET count = count + 1", (uid, _today(), kind))
+                      "ON CONFLICT (uid, day, kind) DO UPDATE SET count = usage.count + 1", (uid, _today(), kind))

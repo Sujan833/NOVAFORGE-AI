@@ -137,15 +137,35 @@ verify their email before building (`REQUIRE_VERIFIED_EMAIL`).
 
 Free web plans sleep when idle, and NovaForge needs a disk for projects. Options:
 
-- **Free**: an Oracle Cloud "Always Free" VM. Install Docker, then
-  `docker build -t novaforge .` and
-  `docker run -d --restart unless-stopped -p 80:8000 -v novaforge-data:/data --env-file backend/.env novaforge`
-  (put HTTPS in front with Caddy or nginx, and add the domain to Firebase authorized domains).
+- **Free (recommended)**: an Oracle Cloud "Always Free" VM with PostgreSQL on the same disk. On the VM
+  (Ubuntu 22.04/24.04) run one command:
+
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/Sujan833/NOVAFORGE-AI/main/deploy/oracle-install.sh | sudo bash -s -- your.domain.com
+  ```
+
+  It installs PostgreSQL, the app as a systemd service (gunicorn, restarts on crash and boot), Caddy with
+  automatic HTTPS, opens ports 80/443 in the VM firewall and adds a daily database backup. Then:
+  open TCP 80 and 443 in the Oracle console (VCN > Security List > Ingress rules), point your domain (a free
+  DuckDNS name works) at the VM's IP, put `GEMINI_API_KEY` and the `FIREBASE_*` values in
+  `/opt/novaforge/backend/.env`, add the domain to Firebase authorized domains and
+  `sudo systemctl restart novaforge`. Until sign-in is set up the site is locked with an access token that
+  the script prints. Run the same command again to update.
+- **Docker** (any host): `docker build -t novaforge .` and
+  `docker run -d --restart unless-stopped -p 80:8000 -v novaforge-data:/data --env-file backend/.env novaforge`.
 - **Paid, simplest**: Railway Hobby or Render Starter with a disk mounted at `/data` and
   `NOVAFORGE_DATA_DIR=/data` (`backend/render.yaml` and the `Dockerfile` are ready).
 
 Always turn on accounts (above) before putting NovaForge on the internet; otherwise anyone with the URL can use
 your AI key.
+
+### Database
+
+Locally NovaForge uses SQLite files (`novaforge.db`, `accounts.db`). Set
+`DATABASE_URL=postgresql://user:password@host:5432/novaforge` and all of it (user profiles, project
+ownership, daily usage, build history, deployments) is stored in PostgreSQL instead; the tables are created
+automatically. Project files stay in `NOVAFORGE_DATA_DIR`. On a server behind Caddy/nginx set
+`NOVAFORGE_BEHIND_PROXY=1` (the install script does) so no visitor is treated as "this computer".
 
 ## Using the app
 
@@ -195,7 +215,7 @@ your AI key.
 
 ```powershell
 cd backend
-.venv\Scripts\python -m pytest -q      # 62 tests
+.venv\Scripts\python -m pytest -q      # 65 tests (2 PostgreSQL tests run on GitHub Actions)
 python evaluate.py --limit 6      # generates benchmark apps and measures functional accuracy
 ```
 

@@ -62,6 +62,8 @@ class Config:
     # SQLite is the default. Set MONGODB_URI to use MongoDB Atlas instead.
     MONGODB_URI = (os.getenv("MONGODB_URI") or "").strip()
     MONGODB_DB = os.getenv("MONGODB_DB", "novaforge")
+    # PostgreSQL for everything (profiles, ownership, usage, builds, deployments): postgresql://user:pass@host/db
+    DATABASE_URL = (os.getenv("DATABASE_URL") or "").strip()
     SQLITE_PATH = pathlib.Path(os.getenv("SQLITE_PATH") or DATA_DIR / "novaforge.db")
     ACCOUNTS_DB = pathlib.Path(os.getenv("ACCOUNTS_DB") or DATA_DIR / "accounts.db")
 
@@ -92,6 +94,8 @@ class Config:
     # Optional shared secret. When set, every /api call except health must
     # send it in the X-API-Key header.
     API_TOKEN = (os.getenv("NOVAFORGE_API_TOKEN") or "").strip()
+    # Set on servers behind Caddy/nginx: nothing is treated as "this computer" (key and sign-in setup).
+    BEHIND_PROXY = _bool("NOVAFORGE_BEHIND_PROXY", False)
     CORS_ORIGINS = [
         o.strip()
         for o in (

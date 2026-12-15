@@ -1,86 +1,53 @@
 """Persistent storage for project metadata, generation requests and deployments.
 
-SQLite is the default (zero setup). If MONGODB_URI is set and pymongo is
-installed, MongoDB Atlas is used instead, as described in report section 5.3.
+SQLite is the default (zero setup). DATABASE_URL=postgresql://... uses PostgreSQL (recommended on a server).
+If MONGODB_URI is set and pymongo is installed, MongoDB Atlas is used instead (report section 5.3).
 Both stores expose the same small interface.
 """
 
 import json
-import sqlite3
-import threading
-from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import List, Optional
 
 from config import Config
+from db import Database
 
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-class SQLiteStore:
-    kind = "sqlite"
+_TABLES = """
+CREATE TABLE IF NOT EXISTS projects (
+    name TEXT PRIMARY KEY, display_name TEXT, project_type TEXT, description TEXT, tech_stack TEXT,
+    backend_framework TEXT, features TEXT, engine TEXT, validation TEXT, created_at TEXT, updated_at TEXT
+);
+CREATE TABLE IF NOT EXISTS generations (
+    id {ID}, project TEXT, request TEXT, engine TEXT, model TEXT, iterations INTEGER,
+    validation_passed INTEGER, metrics TEXT, functional_ok INTEGER, functional TEXT, duration_ms INTEGER,
+    error TEXT, created_at TEXT
+);
+CREATE TABLE IF NOT EXISTS deployments (
+    id {ID}, project TEXT, provider TEXT, status TEXT, url TEXT, repo TEXT, service_id TEXT,
+    deploy_id TEXT, detail TEXT, created_at TEXT, updated_at TEXT
+);
+CREATE INDEX IF NOT EXISTS generations_project ON generations (project);
+CREATE INDEX IF NOT EXISTS deployments_service ON deployments (service_id, deploy_id)
+"""
 
-    def __init__(self, path=None):
-        self.path = str(path or Config.SQLITE_PATH)
-        self._lock = threading.Lock()
-        with self._conn() as c:
-            c.executescript(
-                """
-                CREATE TABLE IF NOT EXISTS projects (
-                    name TEXT PRIMARY KEY,
-                    display_name TEXT,
-                    project_type TEXT,
-                    description TEXT,
-                    tech_stack TEXT,
-                    backend_framework TEXT,
-                    features TEXT,
-                    engine TEXT,
-                    validation TEXT,
-                    created_at TEXT,
-                    updated_at TEXT
-                );
-                CREATE TABLE IF NOT EXISTS generations (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    project TEXT,
-                    request TEXT,
-                    engine TEXT,
-                    model TEXT,
-                    iterations INTEGER,
-                    validation_passed INTEGER,
-                    metrics TEXT,
-                    functional_ok INTEGER,
-                    functional TEXT,
-                    duration_ms INTEGER,
-                    error TEXT,
-                    created_at TEXT
-                );
-                CREATE TABLE IF NOT EXISTS deployments (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    project TEXT,
-                    provider TEXT,
-                    status TEXT,
-                    url TEXT,
-                    repo TEXT,
-                    service_id TEXT,
-                    deploy_id TEXT,
-                    detail TEXT,
-                    created_at TEXT,
-                    updated_at TEXT
-                );
-                """
-            )
 
-    @contextmanager
+class SQLStore:
+    """Project metadata, generation log and deployments in SQLite (default) or PostgreSQL (DATABASE_URL)."""
+
+    def __init__(self, path=None, url=None):
+        self.db = Database(sqlite_path=path, url=url if url is not None else ("" if path else None))
+        self.kind = self.db.kind
+        self._lock = self.db.lock
+        self.db.script(_TABLES.replace("{ID}", "INTEGER PRIMARY KEY AUTOINCREMENT"),
+                       _TABLES.replace("{ID}", "BIGSERIAL PRIMARY KEY"))
+
     def _conn(self):
-        conn = sqlite3.connect(self.path, timeout=10)
-        conn.row_factory = sqlite3.Row
-        try:
-            with conn:
-                yield conn
-        finally:
-            conn.close()
+        return self.db.connect()
 
     # projects
     def upsert_project(self, rec: dict):
@@ -88,9 +55,14 @@ class SQLiteStore:
             existing = c.execute("SELECT created_at FROM projects WHERE name = ?", (rec["name"],)).fetchone()
             created = existing["created_at"] if existing else _now()
             c.execute(
-                """INSERT OR REPLACE INTO projects
+                """INSERT INTO projects
                 (name, display_name, project_type, description, tech_stack, backend_framework, features,
-                 engine, validation, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                 engine, validation, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT (name) DO UPDATE SET display_name = excluded.display_name,
+                 project_type = excluded.project_type, description = excluded.description,
+                 tech_stack = excluded.tech_stack, backend_framework = excluded.backend_framework,
+                 features = excluded.features, engine = excluded.engine, validation = excluded.validation,
+                 updated_at = excluded.updated_at""",
                 (
                     rec["name"], rec.get("display_name"), rec.get("project_type"), rec.get("description"),
                     json.dumps(rec.get("tech_stack") or []), rec.get("backend_framework"),
@@ -122,7 +94,7 @@ class SQLiteStore:
     # generations
     def log_generation(self, rec: dict) -> int:
         with self._lock, self._conn() as c:
-            cur = c.execute(
+            return c.insert(
                 """INSERT INTO generations (project, request, engine, model, iterations, validation_passed,
                 metrics, functional_ok, functional, duration_ms, error, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
@@ -132,14 +104,12 @@ class SQLiteStore:
                     json.dumps(rec.get("functional") or {}), rec.get("duration_ms"), rec.get("error"), _now(),
                 ),
             )
-            return cur.lastrowid
 
     def list_generations(self, limit: int = 500) -> List[dict]:
         with self._conn() as c:
-            rows = c.execute("SELECT * FROM generations ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+            rows = c.execute("SELECT * FROM generations ORDER BY id DESC LIMIT ?", (int(limit),)).fetchall()
         out = []
-        for r in rows:
-            d = dict(r)
+        for d in rows:
             for k in ("request", "metrics", "functional"):
                 try:
                     d[k] = json.loads(d.get(k) or "null")
@@ -151,7 +121,7 @@ class SQLiteStore:
     # deployments
     def log_deployment(self, rec: dict) -> int:
         with self._lock, self._conn() as c:
-            cur = c.execute(
+            return c.insert(
                 """INSERT INTO deployments (project, provider, status, url, repo, service_id, deploy_id, detail,
                 created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)""",
                 (
@@ -159,7 +129,6 @@ class SQLiteStore:
                     rec.get("service_id"), rec.get("deploy_id"), rec.get("detail"), _now(), _now(),
                 ),
             )
-            return cur.lastrowid
 
     def update_deployment_status(self, service_id: str, deploy_id: str, status: str, url: Optional[str] = None):
         with self._lock, self._conn() as c:
@@ -170,8 +139,10 @@ class SQLiteStore:
 
     def list_deployments(self, limit: int = 500) -> List[dict]:
         with self._conn() as c:
-            rows = c.execute("SELECT * FROM deployments ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
-        return [dict(r) for r in rows]
+            return c.execute("SELECT * FROM deployments ORDER BY id DESC LIMIT ?", (int(limit),)).fetchall()
+
+
+SQLiteStore = SQLStore  # old name, still used by tests and scripts
 
 
 class MongoStore:
@@ -227,6 +198,10 @@ class MongoStore:
 
 
 def create_store():
+    if Config.DATABASE_URL:
+        store = SQLStore()  # PostgreSQL; fails loudly rather than silently splitting data across databases
+        print("[storage] Using PostgreSQL")
+        return store
     if Config.MONGODB_URI:
         try:
             store = MongoStore(Config.MONGODB_URI, Config.MONGODB_DB)

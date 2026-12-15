@@ -104,3 +104,13 @@ def test_copilot_undo_restores_previous_version(store):
     u = c.post("/api/projects/Undo-Test/undo").get_json()
     assert u["success"] and "Free shipping" not in u["code"]["html"] and u["code"]["html"] == before
     assert c.post("/api/projects/Undo-Test/undo").status_code == 404
+
+
+def test_proxied_requests_are_never_local(store):
+    from app import create_app
+    c = create_app(engine=FakeEngine([], configured=False), store=store).test_client()
+    assert c.get("/api/auth/config").get_json()["canSetup"] is True
+    via_proxy = c.get("/api/auth/config", headers={"X-Forwarded-For": "203.0.113.9"}).get_json()
+    assert via_proxy["canSetup"] is False
+    r = c.post("/api/settings/ai", headers={"X-Forwarded-For": "203.0.113.9"}, json={"apiKey": "AIzaX"})
+    assert r.status_code == 403

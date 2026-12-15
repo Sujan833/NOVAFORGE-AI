@@ -114,6 +114,15 @@ def create_app(engine: GeminiEngine = None, store=None) -> Flask:
         g.user = dict(hit[0], provider=claims["provider"], emailVerified=claims["emailVerified"])
         return None
 
+    def is_local_request() -> bool:
+        """True only for a browser on this computer. Behind a reverse proxy (Caddy/nginx) every visitor
+        arrives from 127.0.0.1, so proxied requests and NOVAFORGE_BEHIND_PROXY never count as local."""
+        if Config.BEHIND_PROXY:
+            return False
+        if any(request.headers.get(h) for h in ("X-Forwarded-For", "X-Real-IP", "Forwarded")):
+            return False
+        return request.remote_addr in ("127.0.0.1", "::1", "localhost")
+
     def uid():
         return g.user["uid"] if getattr(g, "user", None) else None
 
@@ -210,14 +219,14 @@ def create_app(engine: GeminiEngine = None, store=None) -> Flask:
     # ------------------------------------------------------------ accounts (Firebase)
     @app.route("/api/auth/config", methods=["GET"])
     def auth_config():
-        local = request.remote_addr in ("127.0.0.1", "::1", "localhost")
+        local = is_local_request()
         return jsonify(success=True, enabled=accounts.enabled(),
                        config=accounts.public_config() if accounts.enabled() else None,
                        canSetup=(not accounts.enabled() and local))
 
     @app.route("/api/auth/config", methods=["POST"])
     def set_auth_config():
-        local = request.remote_addr in ("127.0.0.1", "::1", "localhost")
+        local = is_local_request()
         if accounts.enabled() and not is_admin():
             return jsonify(success=False, error="Only an admin can change sign-in settings"), 403
         if not accounts.enabled() and not local:
@@ -278,7 +287,7 @@ def create_app(engine: GeminiEngine = None, store=None) -> Flask:
     def _local_or_token():
         if accounts.enabled():
             return is_admin()  # with sign-in on, only the admin manages the server's AI keys
-        return bool(Config.API_TOKEN) or request.remote_addr in ("127.0.0.1", "::1", "localhost")
+        return bool(Config.API_TOKEN) or is_local_request()
 
     @app.route("/api/settings/ai", methods=["GET"])
     def get_ai_settings():

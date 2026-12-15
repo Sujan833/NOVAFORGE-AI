@@ -9,6 +9,7 @@ sys.path.insert(0, str(BACKEND))
 os.environ["GEMINI_API_KEY"] = ""          # never call the real API from tests
 os.environ.pop("NOVAFORGE_API_TOKEN", None)
 os.environ.pop("MONGODB_URI", None)
+os.environ.pop("DATABASE_URL", None)
 
 from config import Config  # noqa: E402
 
@@ -63,6 +64,7 @@ def isolated_dirs(tmp_path, monkeypatch):
     monkeypatch.setattr(Config, "GEMINI_API_KEY", "")
     monkeypatch.setattr(Config, "API_TOKEN", "")
     monkeypatch.setattr(Config, "ACCOUNTS_DB", tmp_path / "accounts.db")
+    monkeypatch.setattr(Config, "DATABASE_URL", "")   # tests use SQLite unless a test passes a url
     monkeypatch.setattr(Config, "FIREBASE_PROJECT_ID", "")   # sign-in off unless a test turns it on
     monkeypatch.setattr(Config, "FIREBASE_API_KEY", "")
     Config.GENERATED_ROOT.mkdir()
