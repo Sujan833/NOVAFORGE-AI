@@ -487,3 +487,10 @@ body.nf-preview-open { overflow: hidden; }
 .nf-live-url{word-break:break-all}
 .nf-live-actions{display:flex;gap:.5rem;flex-wrap:wrap}
 .nf-live-actions .btn{text-decoration:none}
+
+/* Push to GitHub: sign in with GitHub instead of a token */
+.gh-signin { display: flex; flex-direction: column; align-items: flex-start; gap: 0.4rem; margin-bottom: 1rem;
+  padding: 0.9rem 1rem; border: 1px solid var(--border, rgba(255,255,255,0.1)); border-radius: 12px; }
+.gh-signin[hidden] { display: none; }
+.gh-signin.connected .gh-signin-btn { display: none; }
+.link-btn { background: none; border: 0; padding: 0; color: var(--accent, #8b7bff); cursor: pointer; font-size: 0.8rem; text-decoration: underline; }

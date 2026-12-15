@@ -2239,12 +2239,43 @@ deployBtn.addEventListener("click", async () => {
       githubToken.value = '';
       githubMessage.textContent = '';
       githubMessage.className = 'github-message';
-      
+      setGithubMode(window.nfAuth && window.nfAuth.canGithub && !ghManualChosen ? 'signin' : 'manual');
+
       // Open modal
       githubModal.classList.remove('hidden');
-      githubUsername.focus();
+      (ghMode === 'manual' ? githubUsername : githubRepoName).focus();
     });
   }
+
+  // Sign in with GitHub (Firebase) instead of pasting a token; the token form stays as a fallback.
+  let ghMode = 'manual', ghManualChosen = false, ghAccess = null;
+  function setGithubMode(mode) {
+    ghMode = mode;
+    const box = document.getElementById('githubSignIn');
+    const manual = document.getElementById('githubManual');
+    if (box) box.hidden = mode !== 'signin';
+    if (manual) manual.hidden = mode === 'signin';
+    if (box) box.classList.toggle('connected', !!ghAccess);
+    const st = document.getElementById('githubSignInState');
+    if (st) st.textContent = ghAccess
+      ? `✓ Signed in to GitHub${ghAccess.login ? ' as ' + ghAccess.login : ''}. The repository is created in this account.`
+      : 'No token needed: GitHub asks once for permission to create and update your repositories.';
+  }
+  async function connectGithub() {
+    showGithubMessage('Waiting for the GitHub window…', 'info');
+    ghAccess = await window.nfAuth.githubAccess();
+    if (ghAccess.login) githubUsername.value = ghAccess.login;
+    setGithubMode('signin');
+    showGithubMessage('', '');
+  }
+  document.getElementById('githubSignInBtn')?.addEventListener('click', async () => {
+    try { await connectGithub(); } catch (err) { showGithubMessage(err.message, 'error'); }
+  });
+  document.getElementById('githubUseToken')?.addEventListener('click', () => {
+    ghManualChosen = true;
+    setGithubMode('manual');
+    githubUsername.focus();
+  });
 
   // GitHub Modal - Close button
   if (githubCloseBtn) {
@@ -2263,9 +2294,13 @@ deployBtn.addEventListener("click", async () => {
   // GitHub Modal - Submit button
   if (githubSubmitBtn) {
     githubSubmitBtn.addEventListener('click', async () => {
-      const username = githubUsername.value.trim();
       const repo = githubRepoName.value.trim();
-      const token = githubToken.value.trim();
+      if (ghMode === 'signin' && !ghAccess) {
+        // first push: open the GitHub window from this click (pop-ups need a user action)
+        try { await connectGithub(); } catch (err) { showGithubMessage(err.message, 'error'); return; }
+      }
+      const username = ghMode === 'signin' ? (ghAccess.login || 'me') : githubUsername.value.trim();
+      const token = ghMode === 'signin' ? ghAccess.token : githubToken.value.trim();
 
       // Validation
       if (!username) {
@@ -2301,6 +2336,7 @@ deployBtn.addEventListener("click", async () => {
         });
         const data = await res.json();
         if (!data.success) {
+          if (ghMode === 'signin' && res.status === 401) ghAccess = null;  // GitHub access revoked/expired: ask again next time
           throw new Error(data.error || "Unknown error");
         }
         showGithubMessage(`Pushed to ${data.repoUrl}${data.note ? ' — ' + data.note : ''}`, 'success');

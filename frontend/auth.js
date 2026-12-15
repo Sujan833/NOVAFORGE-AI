@@ -19,9 +19,41 @@
       try { return await fb.auth.currentUser.getIdToken(force); } catch (e) { return null; }
     },
     requireSignIn() { if (state.enabled) showSignIn(); },
+    // "Sign in with GitHub" for pushing projects: a GitHub token with the repo scope, kept in this tab only.
+    get canGithub() { return !!(state.enabled && fb && fb.auth.currentUser); },
+    githubAccess: (force = false) => githubAccess(force),
     openProfile: () => openProfile(),
     signOut: () => doSignOut(),
   };
+
+  let ghAccess = null;   // { token, login } for this page only; never stored or sent anywhere but the push call
+  async function githubAccess(force) {
+    if (ghAccess && !force) return ghAccess;
+    if (!fb || !fb.auth.currentUser) throw new Error('Sign in to NovaForge first.');
+    const user = fb.auth.currentUser;
+    const p = new fb.mod.GithubAuthProvider();
+    p.addScope('repo');          // create the repository and push to it
+    p.addScope('read:user');
+    let result;
+    try {
+      const linked = user.providerData.some(d => d.providerId === 'github.com');
+      result = linked ? await fb.mod.reauthenticateWithPopup(user, p) : await fb.mod.linkWithPopup(user, p);
+    } catch (e) {
+      const code = (e && e.code) || '';
+      if (code === 'auth/credential-already-in-use' || code === 'auth/account-exists-with-different-credential')
+        throw new Error('This GitHub account is already used by another NovaForge account. Sign in with that account, or paste a personal access token instead.');
+      if (code === 'auth/user-mismatch')
+        throw new Error('Pick the GitHub account that is connected to this NovaForge account, or paste a token instead.');
+      if (code === 'auth/operation-not-allowed')
+        throw new Error('GitHub sign-in is not turned on in Firebase (Authentication > Sign-in method > GitHub). Paste a token instead.');
+      throw new Error(friendly(e));
+    }
+    const cred = fb.mod.GithubAuthProvider.credentialFromResult(result);
+    if (!cred || !cred.accessToken) throw new Error('GitHub did not return access. Try again, or paste a token instead.');
+    const info = fb.mod.getAdditionalUserInfo(result) || {};
+    ghAccess = { token: cred.accessToken, login: info.username || (info.profile && info.profile.login) || '' };
+    return ghAccess;
+  }
 
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const $ = id => document.getElementById(id);
@@ -36,8 +68,8 @@
       'auth/weak-password': 'Use a password of at least 6 characters.',
       'auth/invalid-email': 'That email address looks wrong.',
       'auth/too-many-requests': 'Too many attempts. Wait a minute and try again.',
-      'auth/popup-closed-by-user': 'The Google window was closed before signing in.',
-      'auth/popup-blocked': 'Your browser blocked the Google window. Allow pop-ups for this site.',
+      'auth/popup-closed-by-user': 'The sign-in window was closed before finishing.',
+      'auth/popup-blocked': 'Your browser blocked the sign-in window. Allow pop-ups for this site.',
       'auth/unauthorized-domain': 'This address is not allowed yet. In Firebase: Authentication > Settings > Authorized domains, add ' + location.hostname + '.',
       'auth/operation-not-allowed': 'This sign-in method is off. Enable it in Firebase: Authentication > Sign-in method.',
       'auth/account-exists-with-different-credential': 'This email already has an account with another sign-in method. Sign in with that method (for example Google or email) instead.',

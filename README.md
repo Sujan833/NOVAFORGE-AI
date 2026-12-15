@@ -33,7 +33,7 @@ an offline "studio" build (planner + renderer) keeps the builder usable, and the
 - **Preview**: sandboxed live preview where every link stays inside the site, plus Full screen
   (desktop / tablet / mobile), New tab and Reload.
 - **Copilot**: targeted AI edits in seconds (the AI returns small edits instead of rewriting the page).
-- **Ship it**: Push to GitHub (creates the repo under the token's account) and one-click Render deploy
+- **Ship it**: Push to GitHub with a GitHub sign-in or a token (creates the repo under that account) and one-click Render deploy
   with live status, a "Live" card with the URL, and automatic resume of suspended services.
 - **Accounts (optional, free)**: sign in with email + password or Google, forgot-password and verification
   emails, a profile page (name, photo, projects, live sites, today's usage). Each user only sees their own
@@ -210,8 +210,9 @@ the database (for hosts whose disk is wiped on restart). On a server behind Cadd
    (validation score, HTML completeness, section integrity, component completeness, backend smoke tests).
 3. **Copilot** applies targeted changes with the active AI (Gemini or OpenRouter); every change is re-validated.
 4. **Download Project** gives a zip; run it with `pip install -r requirements.txt && python server.py`.
-5. **Push to GitHub** (repo name + a personal access token with the `repo` scope; the repo is created under the
-   account that owns the token and remembered per project), then **Deploy** creates or redeploys a Render web
+5. **Push to GitHub**: with sign-in on, click **Sign in with GitHub** (GitHub asks once for permission to create and
+   update your repositories; no token to copy). Otherwise, or if you prefer, paste a personal access token with the
+   `repo` scope. The repo is created under that GitHub account and remembered per project, then **Deploy** creates or redeploys a Render web
    service from that repo (resuming it if it was suspended) and shows progress until a green **Live** card with
    Open / Copy link / Render dashboard appears. Deploy state survives page reloads. Without GitHub/Render
    credentials, Deploy prepares `backend/deploy_target/` for manual deployment.
