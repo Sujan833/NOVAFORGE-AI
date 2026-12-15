@@ -30,12 +30,56 @@ def clean_llm_output(text: str) -> str:
     return text.strip()
 
 
+# Models that recently failed are skipped until this time (shared by every engine in the process).
+_COOLDOWN: dict = {}
+_COOLDOWN_LOCK = threading.Lock()
+
+
+def _cool(model: str, seconds: float):
+    with _COOLDOWN_LOCK:
+        _COOLDOWN[model] = max(_COOLDOWN.get(model, 0), time.time() + seconds)
+
+
+def _cooling(model: str) -> bool:
+    return _COOLDOWN.get(model, 0) > time.time()
+
+
+def _failure_kind(msg: str) -> str:
+    low = msg.lower()
+    if "api key not valid" in low or "api_key_invalid" in low or "permission_denied" in low:
+        return "bad_key"
+    if "404" in msg or "not_found" in low or "no longer available" in low or "not supported" in low:
+        return "missing"
+    if "429" in msg or "resource_exhausted" in low or "quota" in low:
+        if "perday" in low or "per day" in low or "limit: 0" in low:
+            return "quota_long"          # daily quota used up, or a paid-only model on a free key
+        return "quota_minute"
+    if "504" in msg or "deadline" in low or "timed out" in low or "timeout" in low:
+        return "slow"
+    if any(k in msg for k in ("503", "500", "502", "UNAVAILABLE", "INTERNAL")) or "overloaded" in low or "high demand" in low:
+        return "busy"
+    if "empty response" in low:
+        return "empty"
+    return "other"
+
+
+# how long a model is skipped after each kind of failure (seconds)
+_COOLDOWN_FOR = {"missing": 24 * 3600, "quota_long": 6 * 3600, "slow": 15 * 60, "busy": 3 * 60,
+                 "quota_minute": 60, "empty": 60, "other": 120}
+
+
+SLOW_CALL_SECONDS = 180  # a single answer slower than this is treated as a struggling model
+
+
 class GeminiEngine:
-    def __init__(self, api_key: Optional[str] = None, models: Optional[List[str]] = None):
+    def __init__(self, api_key: Optional[str] = None, models: Optional[List[str]] = None,
+                 light_models: Optional[List[str]] = None):
         self.api_key = api_key if api_key is not None else Config.GEMINI_API_KEY
-        self.models = list(models or Config.GEMINI_MODELS)
+        self.models = list(models or Config.GEMINI_MODELS)                 # heavy work, strongest first
+        self.light_models = list(light_models or Config.GEMINI_LIGHT_MODELS)
         self._client = None
         self._working_model: Optional[str] = None
+        self._working: dict = {}                                          # tier -> last model that answered
         self._lock = threading.Lock()
 
     @property
@@ -71,7 +115,7 @@ class GeminiEngine:
                         ) from exc
         return self._client
 
-    def _discover_model(self) -> Optional[str]:
+    def _discover_model(self, exclude) -> Optional[str]:
         """Find an available Gemini 'flash' model that supports generateContent."""
         try:
             names = []
@@ -82,7 +126,8 @@ class GeminiEngine:
                     names.append(name)
             # stable text models only: gemini-<version>-flash[-lite]; skip previews, image/tts, experiments
             stable = [n for n in names if re.fullmatch(r"gemini-\d+(\.\d+)?-flash(-lite)?", n)
-                      and n not in self.models]
+                      and n not in exclude and not _cooling(n)]
+
             def ver(n):
                 return (float(re.search(r"\d+(\.\d+)?", n).group(0)), "lite" not in n)
             pool = sorted(stable, key=ver, reverse=True)
@@ -90,64 +135,83 @@ class GeminiEngine:
         except Exception:
             return None
 
-    def generate(self, prompt: str, system_instruction: Optional[str] = None, temperature: float = 0.7) -> str:
-        """Send a prompt and return the raw text, trying each configured model in turn."""
+    def _candidates(self, tier: str) -> List[str]:
+        primary = self.light_models if tier == "light" else self.models
+        backup = self.models if tier == "light" else self.light_models
+        order = []
+        sticky = self._working.get(tier)
+        if sticky and not _cooling(sticky):
+            order.append(sticky)
+        for m in primary + backup:
+            if m not in order:
+                order.append(m)
+        ready = [m for m in order if not _cooling(m)]
+        # every model is resting: try them anyway rather than fail
+        return ready or order
+
+    def generate(self, prompt: str, system_instruction: Optional[str] = None, temperature: float = 0.7,
+                 tier: str = "heavy") -> str:
+        """Send a prompt and return the raw text. Picks the best model for the tier that is available right
+        now; a model that is busy, rate-limited, paid-only or missing is rested and the next one is used."""
         client = self._get_client()
         from google.genai import types
 
-        config = types.GenerateContentConfig(
-            temperature=temperature,
-            system_instruction=system_instruction,
-            max_output_tokens=32768,
-            http_options=types.HttpOptions(timeout=Config.AI_TIMEOUT_SECONDS * 1000),
-        )
-        candidates = [self._working_model] if self._working_model else []
-        candidates += [m for m in self.models if m not in candidates]
+        def config_for(timeout_s):
+            return types.GenerateContentConfig(
+                temperature=temperature,
+                system_instruction=system_instruction,
+                max_output_tokens=32768 if tier != "light" else 2048,
+                http_options=types.HttpOptions(timeout=int(timeout_s * 1000)),
+            )
+        candidates = self._candidates(tier)
         errors = []
         tried_discovery = False
         i = 0
         while i < len(candidates):
             model = candidates[i]
             i += 1
+            last_one = i == len(candidates)
             for attempt in range(3):
+                # a model that is not the last option gets a shorter deadline, so a stalled model
+                # cannot eat the whole build time before the next one is tried
+                limit = Config.AI_TIMEOUT_SECONDS if last_one else min(Config.AI_TIMEOUT_SECONDS, SLOW_CALL_SECONDS)
+                started = time.time()
                 try:
-                    resp = client.models.generate_content(model=model, contents=prompt, config=config)
+                    resp = client.models.generate_content(model=model, contents=prompt, config=config_for(limit))
                     text = (getattr(resp, "text", None) or "").strip()
                     if not text:
                         raise AIUnavailableError("empty response")
+                    if time.time() - started > SLOW_CALL_SECONDS * 0.8:
+                        _cool(model, _COOLDOWN_FOR["slow"])  # it answered, but too slowly: prefer others next time
+                    self._working[tier] = model
                     self._working_model = model
                     return text
                 except Exception as exc:  # network, quota, model-not-found ...
                     msg = str(exc)
+                    kind = _failure_kind(msg)
                     errors.append(f"{model}: {msg[:200]}")
-                    timed_out = "timed out" in msg.lower() or "timeout" in msg.lower()
-                    transient = not timed_out and any(k in msg for k in ("503", "500", "UNAVAILABLE", "overloaded", "high demand"))
-                    quota = "429" in msg or "RESOURCE_EXHAUSTED" in msg
-                    if transient and attempt < 2:
-                        time.sleep(3 if attempt == 0 else 8)  # busy model: back off, then try the next model
+                    if kind == "bad_key":
+                        raise AIUnavailableError("Gemini request failed: " + msg[:300]) from exc
+                    # only wait and retry when there is no other model left to try
+                    if last_one and kind == "busy" and attempt < 2:
+                        time.sleep(3 if attempt == 0 else 8)
                         continue
-                    if quota and attempt == 0 and "PerDay" not in msg and "per day" not in msg.lower():
-                        time.sleep(20)  # free tier: per-minute limit, wait it out once
+                    if last_one and kind == "quota_minute" and attempt == 0:
+                        time.sleep(20)
                         continue
+                    _cool(model, _COOLDOWN_FOR.get(kind, 120))
                     break
-                # a model that is "not found" for this key: discover what this key can use
-            if not tried_discovery and errors and ("404" in errors[-1] or "NOT_FOUND" in errors[-1]):
+            if last_one and not tried_discovery:
                 tried_discovery = True
-                found = self._discover_model()
-                if found and found not in candidates:
-                    candidates.insert(i, found)
-                continue
-            if i == len(candidates) and not tried_discovery:
-                tried_discovery = True
-                found = self._discover_model()
-                if found and found not in candidates:
+                found = self._discover_model(candidates)
+                if found:
                     candidates.append(found)
         raise AIUnavailableError("Gemini request failed: " + " | ".join(errors[-4:]))
 
     def test_connection(self) -> dict:
         started = time.time()
         try:
-            text = self.generate("Reply with exactly the word: OK", temperature=0)
+            text = self.generate("Reply with exactly the word: OK", temperature=0, tier="light")
             return {
                 "ok": True,
                 "model": self._working_model,
@@ -180,7 +244,8 @@ class OpenRouterEngine:
     def model_name(self) -> Optional[str]:
         return self._working_model or self.models[0]
 
-    def generate(self, prompt: str, system_instruction: Optional[str] = None, temperature: float = 0.7) -> str:
+    def generate(self, prompt: str, system_instruction: Optional[str] = None, temperature: float = 0.7,
+                 tier: str = "heavy") -> str:
         if not self.api_key:
             raise AIUnavailableError("OpenRouter API key is not set")
         import requests

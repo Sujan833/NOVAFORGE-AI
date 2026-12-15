@@ -31,11 +31,20 @@ def _int(name: str, default: int) -> int:
 class Config:
     # --- AI engine -------------------------------------------------------
     GEMINI_API_KEY = (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
-    # Preferred model first; the engine falls back through the list and, if
-    # all fail with "not found", discovers an available flash model.
+    # Models are tried in order; one that is busy, rate-limited, paid-only or missing is skipped for a
+    # while and the next one is used, so a build never fails just because of the model choice.
+    # "Heavy" work (planning, writing and reviewing the site, Copilot edits) prefers the strongest model that
+    # is fast and reliable on the free tier (measured: 3.5 Flash), then newer models as fallbacks;
+    # "light" work (connection tests, short answers) uses the fast lite models. GEMINI_MODEL overrides the heavy list.
     GEMINI_MODELS = [
         m.strip()
-        for m in (os.getenv("GEMINI_MODEL") or "gemini-2.5-flash,gemini-3.5-flash,gemini-flash-latest,gemini-3.5-flash-lite,gemini-3.1-flash-lite").split(",")
+        for m in (os.getenv("GEMINI_MODEL") or
+                  "gemini-3.5-flash,gemini-2.5-flash,gemini-3.6-flash,gemini-3.8-flash,gemini-4-hydrogen,gemini-flash-latest").split(",")
+        if m.strip()
+    ]
+    GEMINI_LIGHT_MODELS = [
+        m.strip()
+        for m in (os.getenv("GEMINI_LIGHT_MODEL") or "gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.5-flash,gemini-2.5-flash").split(",")
         if m.strip()
     ]
     OPENROUTER_API_KEY = (os.getenv("OPENROUTER_API_KEY") or "").strip()
