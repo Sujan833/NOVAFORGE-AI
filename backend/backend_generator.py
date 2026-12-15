@@ -14,6 +14,7 @@ and, depending on the requested features, adds:
   * /api/orders for carts, reservations and bookings         (Orders & Bookings)
 """
 
+import re
 from typing import Iterable, List, Optional
 
 BACKEND_FEATURES = {"Database", "Authentication", "Admin Dashboard", "Contact Form", "File Upload", "Orders & Bookings"}
@@ -88,6 +89,7 @@ Run locally:   pip install -r requirements.txt && python server.py
 Production:    gunicorn server:app   (see render.yaml)
 """
 import os
+import re
 import sqlite3
 from datetime import datetime, timezone
 
@@ -95,6 +97,11 @@ from flask import Flask, jsonify, request, send_from_directory
 {extra_imports}
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.environ.get("DATABASE_PATH", os.path.join(BASE_DIR, "database.db"))
+# Set DATABASE_URL (PostgreSQL, e.g. a free Neon database) to keep data across restarts; otherwise SQLite is used.
+# Each site keeps its tables in its own schema (DATABASE_SCHEMA), so several sites can share one database.
+DATABASE_URL = (os.environ.get("DATABASE_URL") or "").strip()
+USE_POSTGRES = DATABASE_URL.startswith(("postgres://", "postgresql://"))
+DB_SCHEMA = re.sub(r"[^a-z0-9_]", "_", (os.environ.get("DATABASE_SCHEMA") or "{schema_name}").lower())[:60] or "site"
 
 app = Flask(__name__, static_folder=None)
 app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024
@@ -104,10 +111,76 @@ def now_iso():
     return datetime.now(timezone.utc).isoformat()
 
 
-def get_db():
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
+if USE_POSTGRES:
+    import psycopg
+
+    IntegrityError = (sqlite3.IntegrityError, psycopg.IntegrityError)
+    DatabaseError = (sqlite3.Error, psycopg.Error)
+
+    class _Row(dict):
+        """Row that works like sqlite3.Row: row["name"], row[0] and row.keys()."""
+
+        def __getitem__(self, key):
+            if isinstance(key, int):
+                return list(self.values())[key]
+            return dict.__getitem__(self, key)
+
+    class _PgCursor:
+        def __init__(self, cur, lastrowid=None):
+            self.cur, self.lastrowid, self.rowcount = cur, lastrowid, cur.rowcount
+
+        def _row(self, r):
+            return _Row(zip([d.name for d in self.cur.description], r)) if r is not None else None
+
+        def fetchone(self):
+            return self._row(self.cur.fetchone()) if self.cur.description else None
+
+        def fetchall(self):
+            return [self._row(r) for r in self.cur.fetchall()] if self.cur.description else []
+
+    class _PgConnection:
+        """The small part of the sqlite3 connection API this server uses, on PostgreSQL."""
+        _NO_ID = ("meta", "sessions")
+
+        def __init__(self):
+            # the direct (non "-pooler") host keeps the session's search_path for the whole connection
+            url = DATABASE_URL.replace("-pooler.", ".")
+            self.raw = psycopg.connect(url, autocommit=True, connect_timeout=15, prepare_threshold=None)
+            self.raw.execute(f'CREATE SCHEMA IF NOT EXISTS "{{DB_SCHEMA}}"')
+            self.raw.execute(f'SET search_path TO "{{DB_SCHEMA}}"')
+            self._tx = None
+
+        def execute(self, sql, params=()):
+            sql = sql.replace("INTEGER PRIMARY KEY AUTOINCREMENT", "SERIAL PRIMARY KEY")
+            sql = sql.replace("ADD COLUMN ", "ADD COLUMN IF NOT EXISTS ").replace("?", "%s")
+            m = re.match(r"\\s*INSERT\\s+INTO\\s+(\\w+)", sql, re.I)
+            if m and m.group(1).lower() not in self._NO_ID:
+                cur = self.raw.execute(sql + " RETURNING id", tuple(params))
+                return _PgCursor(cur, cur.fetchone()[0])
+            return _PgCursor(self.raw.execute(sql, tuple(params)))
+
+        def __enter__(self):
+            self._tx = self.raw.transaction()
+            self._tx.__enter__()
+            return self
+
+        def __exit__(self, *exc):
+            tx, self._tx = self._tx, None
+            return tx.__exit__(*exc) if tx else False
+
+        def close(self):
+            self.raw.close()
+
+    def get_db():
+        return _PgConnection()
+else:
+    IntegrityError = sqlite3.IntegrityError
+    DatabaseError = sqlite3.Error
+
+    def get_db():
+        conn = sqlite3.connect(DB_PATH)
+        conn.row_factory = sqlite3.Row
+        return conn
 
 
 def init_db():
@@ -152,7 +225,7 @@ _SCHEMA_ITEMS = '''        conn.execute(
         )
         try:  # databases created before items had photos
             conn.execute("ALTER TABLE items ADD COLUMN image TEXT DEFAULT ''")
-        except sqlite3.OperationalError:
+        except DatabaseError:
             pass
         if not conn.execute("SELECT COUNT(*) FROM items").fetchone()[0]:
             # first run: load the catalogue the site was designed with
@@ -417,7 +490,7 @@ def signup():
                 (str(data.get("name") or "")[:100], email, generate_password_hash(password), now_iso()),
             )
         row = conn.execute("SELECT * FROM users WHERE id = ?", (cur.lastrowid,)).fetchone()
-    except sqlite3.IntegrityError:
+    except IntegrityError:
         conn.close()
         return jsonify(error="Email already registered"), 409
     conn.close()
@@ -505,7 +578,7 @@ _ADMIN_ROUTES = '''
 def _count(conn, table):
     try:
         return conn.execute(f"SELECT COUNT(*) FROM {{table}}").fetchone()[0]
-    except sqlite3.OperationalError:
+    except DatabaseError:
         return 0
 
 
@@ -581,8 +654,9 @@ def generate_backend_code(project_name: str, project_type: str, features: Iterab
         schema += _SCHEMA_ORDERS
 
     safe_title = project_name.replace('"', "'").replace("\\", "")
+    schema_name = re.sub(r"[^a-z0-9_]", "_", project_name.lower()).strip("_")[:60] or "site"
     code = _HEADER.format(
-        project_name=safe_title,
+        project_name=safe_title, schema_name=schema_name,
         extra_imports=("\n".join(imports) + "\n") if imports else "",
         schema=schema.rstrip("\n"),
     )
@@ -624,7 +698,7 @@ def generate_backend_code(project_name: str, project_type: str, features: Iterab
 
 
 def generate_requirements() -> str:
-    return "flask>=3.0,<4\ngunicorn>=22.0\n"
+    return "flask>=3.0,<4\ngunicorn>=22.0\npsycopg[binary]>=3.2\n"
 
 
 def generate_render_yaml(service_name: str) -> str:

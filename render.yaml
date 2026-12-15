@@ -20,6 +20,8 @@ services:
         value: "1"
       - key: NOVAFORGE_FILES_IN_DB
         value: "1"
+      - key: NOVAFORGE_SECRET_KEY  # encrypts the database links users save (Profile > My database)
+        generateValue: true
       - key: DATABASE_URL          # Neon connection string (postgresql://...?sslmode=require)
         sync: false
       - key: GEMINI_API_KEY

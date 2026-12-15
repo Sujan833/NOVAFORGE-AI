@@ -2274,7 +2274,9 @@ deployBtn.addEventListener("click", async () => {
       setDeployStatus("Deployment files prepared (server.py, requirements.txt, render.yaml). Use 'Push to GitHub', then Deploy again to go live on Render.", 'info');
       return;
     }
-    setDeployStatus(`Deployment started on Render for ${data.repo || 'your repo'}…`, 'info');
+    setDeployStatus(`Deployment started on Render for ${data.repo || 'your repo'}…` + (data.database
+      ? ' Customers, orders and messages will be saved in your own database.'
+      : (window.nfAuth && window.nfAuth.enabled ? ' Tip: connect "My database" in your profile so this site keeps its data after restarts.' : '')), 'info');
     window.nfSaveDeploy(lastGeneratedProjectName, { serviceId: data.service_id, deployId: data.deploy_id,
       url: data.service_url, dashboard: data.dashboard, status: 'started' });
     await startDeployPolling(data.service_id, data.deploy_id, data.service_url);

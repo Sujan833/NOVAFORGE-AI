@@ -98,6 +98,8 @@ class Config:
     API_TOKEN = (os.getenv("NOVAFORGE_API_TOKEN") or "").strip()
     # Set on servers behind Caddy/nginx: nothing is treated as "this computer" (key and sign-in setup).
     BEHIND_PROXY = _bool("NOVAFORGE_BEHIND_PROXY", False)
+    # Encrypts secrets users save (their database link). Any long random text; keep it the same across restarts.
+    SECRET_KEY = (os.getenv("NOVAFORGE_SECRET_KEY") or "").strip()
     CORS_ORIGINS = [
         o.strip()
         for o in (

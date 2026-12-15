@@ -104,3 +104,44 @@ def test_build_job_on_postgres_with_sign_in(fresh_url, monkeypatch, tmp_path):
         time.sleep(0.5)
     assert d["status"] == "done", (d.get("error"), d.get("log"))
     assert [p["name"] for p in c.get("/api/projects", headers=hdr).get_json()["projects"]] == ["Cafe"]
+
+
+def test_generated_site_saves_to_postgres(fresh_url, tmp_path, monkeypatch):
+    """A generated site with DATABASE_URL keeps users, orders and items in its own schema."""
+    import importlib.util
+    import backend_generator as bg
+    code = bg.generate_backend_code("Gem Shop", "ecommerce", ["Authentication", "Admin Dashboard"],
+                                    [{"title": "Ring", "price": 50}])
+    src = tmp_path / "server.py"
+    src.write_text(code, encoding="utf-8")
+    monkeypatch.setenv("DATABASE_URL", fresh_url)
+
+    def load():
+        spec = importlib.util.spec_from_file_location(f"gen_{id(object())}", src)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod.app.test_client()
+
+    c = load()
+    assert [i["title"] for i in c.get("/api/items").get_json()] == ["Ring"]
+    tok = c.post("/api/auth/signup", json={"email": "a@x.com", "password": "secret1"}).get_json()["token"]
+    assert c.post("/api/auth/signup", json={"email": "a@x.com", "password": "secret1"}).status_code == 409
+    h = {"Authorization": f"Bearer {tok}"}
+    assert c.post("/api/items", headers=h, json={"title": "Earrings", "price": 20}).status_code == 201
+    assert c.post("/api/orders", json={"name": "A", "email": "a@x.com", "items": [{"name": "Ring", "price": 50, "qty": 2}]}).status_code == 201
+    assert c.post("/api/contact", json={"name": "A", "email": "a@x.com", "message": "hi"}).status_code == 201
+    # a restart (new process, same database) keeps everything
+    c2 = load()
+    assert c2.post("/api/auth/login", json={"email": "a@x.com", "password": "secret1"}).status_code == 200
+    stats = c2.get("/api/admin/stats", headers=h).get_json()
+    assert stats == {"items": 2, "users": 1, "messages": 1, "orders": 1}
+    assert c2.get("/api/orders", headers=h).get_json()[0]["total"] == 100
+
+
+def test_user_database_link_check(fresh_url):
+    import user_db
+    assert user_db.test(fresh_url)["version"]
+    bad = fresh_url.replace("novaforge:novaforge@", "novaforge:wrongpass@")
+    with pytest.raises(user_db.UserDbError) as e:
+        user_db.test(bad)
+    assert "wrongpass" not in str(e.value)

@@ -6,4 +6,5 @@ requests>=2.31
 gunicorn>=22.0; platform_system != "Windows"
 pymongo>=4.6        # only used when MONGODB_URI is set
 psycopg[binary]>=3.2    # only used when DATABASE_URL is set (PostgreSQL)
+cryptography>=42       # encrypts the database links users save
 pytest>=8.0

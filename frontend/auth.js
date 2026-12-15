@@ -104,6 +104,9 @@
       .nfa-badge.ok{background:rgba(52,211,153,.15);color:var(--success)}.nfa-badge.warn{background:rgba(251,191,36,.15);color:#fbbf24}.nfa-badge.admin{background:rgba(139,92,246,.18);color:var(--primary)}
       .nfa-stats{display:grid;grid-template-columns:repeat(2,1fr);gap:.6rem;margin:1rem 0}.nfa-stat{background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:.7rem}.nfa-stat b{display:block;font-size:1.2rem}.nfa-stat span{font-size:.78rem;color:var(--text-2)}
       .nfa-row{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.6rem}
+      .nfa-db{border:1px solid var(--border);border-radius:12px;padding:.8rem .9rem;margin:0 0 .8rem}.nfa-db-head{display:flex;gap:.4rem;align-items:center;flex-wrap:wrap;font-size:.92rem}
+      .nfa-db-help{font-size:.8rem;margin:.4rem 0 .6rem}.nfa-db-form{display:flex;gap:.5rem}.nfa-db-form[hidden]{display:none}
+      .nfa-db-form input{flex:1;min-width:0;padding:.6rem .7rem;border-radius:10px;border:1px solid var(--border);background:var(--bg-2);color:var(--text);font-family:monospace;font-size:.8rem}
       .nfa-warnbox{padding:.7rem .85rem;border-radius:10px;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.35);font-size:.86rem;margin-bottom:.8rem}
     `;
     document.head.appendChild(css);
@@ -275,6 +278,13 @@
         <div class="nfa-stat"><b>${lim(st.buildsToday, st.buildLimit)}</b><span>Builds today${st.buildLimit ? '' : ' (no limit)'}</span></div>
         <div class="nfa-stat"><b>${lim(st.copilotToday, st.copilotLimit)}</b><span>Copilot edits today${st.copilotLimit ? '' : ' (no limit)'}</span></div>
       </div>
+      <div class="nfa-db" id="nfaDb"><div class="nfa-db-head">🗄️ <b>My database</b> <span class="muted" id="nfaDbState">checking…</span></div>
+        <p class="muted nfa-db-help">Your deployed sites save their customers, orders and messages here. Create a free database at
+          <a href="https://neon.tech" target="_blank" rel="noopener">neon.tech</a>, copy its connection string and paste it below.
+          It is tested, stored encrypted and only given to your own sites; it never goes into your code or GitHub.</p>
+        <div class="nfa-db-form" id="nfaDbForm"><input id="nfaDbUrl" type="password" autocomplete="off" spellcheck="false" placeholder="postgresql://user:password@ep-xxxx.neon.tech/neondb">
+          <button class="btn btn-secondary" id="nfaDbSave" type="button">Save &amp; test</button></div>
+        <button class="link-btn" id="nfaDbRemove" type="button" hidden>Disconnect this database</button></div>
       <div class="nfa-msg" id="nfaProfMsg"></div>`,
       `${isPassword ? '<button class="btn btn-secondary" id="nfaChangePass" type="button">Change password</button>' : ''}
        <span class="spacer"></span>
@@ -282,6 +292,35 @@
        <button class="btn btn-primary" id="nfaSaveProf" type="button">Save</button>`);
     const msg = (t, cls = 'ok') => { const el = $('nfaProfMsg'); el.textContent = t; el.className = 'nfa-msg ' + cls; };
     m.querySelector('#nfaSignOut').addEventListener('click', doSignOut);
+    // My database: the user's own PostgreSQL (e.g. Neon) for the sites they deploy
+    const dbState = (d) => {
+      const st = $('nfaDbState'), rm = $('nfaDbRemove'), form = $('nfaDbForm');
+      if (!st) return;
+      if (!d || !d.success) { st.textContent = 'unavailable'; return; }
+      if (!d.available) { st.textContent = 'not set up on this server (admin: add NOVAFORGE_SECRET_KEY)'; form.hidden = true; return; }
+      st.innerHTML = d.connected ? `<span class="nfa-badge ok">Connected</span> ${esc(d.host)} / ${esc(d.database)}` : 'not connected · site data resets when Render restarts';
+      rm.hidden = !d.connected;
+      $('nfaDbUrl').placeholder = d.connected ? 'Paste a new link to replace it' : 'postgresql://user:password@ep-xxxx.neon.tech/neondb';
+    };
+    api('/api/me/database').then(dbState).catch(() => dbState(null));
+    m.querySelector('#nfaDbSave').addEventListener('click', async () => {
+      const url = $('nfaDbUrl').value.trim();
+      if (!url) { msg('Paste your database connection string first.', 'error'); return; }
+      const b = $('nfaDbSave'); b.disabled = true; msg('Testing the connection…', 'ok');
+      try {
+        const d = await api('/api/me/database', { method: 'PUT', body: JSON.stringify({ url }) });
+        if (!d.success) throw new Error(d.error);
+        $('nfaDbUrl').value = '';
+        dbState(Object.assign({ available: true }, d));
+        msg(`Connected (PostgreSQL ${d.version}). Deploy or redeploy a site to start saving its data there.`);
+      } catch (e) { msg(e.message || String(e), 'error'); } finally { b.disabled = false; }
+    });
+    m.querySelector('#nfaDbRemove').addEventListener('click', async () => {
+      if (!confirm('Disconnect this database? Sites you deploy after this go back to temporary storage. Data already in the database stays there.')) return;
+      const d = await api('/api/me/database', { method: 'DELETE' });
+      dbState(Object.assign({ success: true, available: true }, d));
+      msg('Disconnected.');
+    });
     m.querySelector('#nfaSaveProf').addEventListener('click', async () => {
       const name = $('nfaProfName').value.trim();
       try {

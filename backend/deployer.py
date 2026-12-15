@@ -281,10 +281,17 @@ class RenderClient:
                 return svc
         return None
 
-    def deploy_repo(self, name: str, repo_url: str, branch: str = "main") -> dict:
+    def set_env(self, service_id: str, env: dict):
+        """Set (or replace) environment variables of an existing service; they apply on the next deploy."""
+        for key, value in (env or {}).items():
+            self._req("PUT", f"/services/{service_id}/env-vars/{key}", json={"value": value})
+
+    def deploy_repo(self, name: str, repo_url: str, branch: str = "main", env: Optional[dict] = None) -> dict:
         name = re.sub(r"[^a-z0-9-]", "-", name.lower()).strip("-")[:60] or "novaforge-app"
         svc = self.find_service(name)
         if svc:
+            if env:
+                self.set_env(svc["id"], env)
             resumed = False
             if svc.get("suspended") == "suspended":
                 # A suspended service refuses deploys ("cannot deploy suspended service"): resume it first.
@@ -311,6 +318,7 @@ class RenderClient:
                 "repo": repo_url,
                 "branch": branch,
                 "autoDeploy": "yes",
+                "envVars": [{"key": k, "value": v} for k, v in (env or {}).items()],
                 "serviceDetails": {
                     "runtime": "python",
                     "plan": Config.RENDER_PLAN,

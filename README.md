@@ -218,6 +218,21 @@ the database (for hosts whose disk is wiped on restart). On a server behind Cadd
    credentials, Deploy prepares `backend/deploy_target/` for manual deployment.
 6. **Metrics** shows measured functional accuracy and deployment success rate.
 
+## Your sites' data: each user's own database
+
+Generated sites store customers, orders, bookings and messages in a database. By default that is a
+SQLite file next to `server.py`, which Render's free plan wipes on every restart. To keep the data:
+
+1. Create a free PostgreSQL database at [neon.tech](https://neon.tech) and copy its connection string.
+2. In NovaForge open **Profile → My database**, paste it and click **Save & test**.
+3. Deploy (or redeploy) a site. NovaForge sets the site's `DATABASE_URL` on Render, and every site gets its
+   own schema in that database, so sites never mix data.
+
+Security: the link is checked (public PostgreSQL host, standard port, SSL required), tested, stored
+encrypted with `NOVAFORGE_SECRET_KEY` (set automatically by `render.yaml`), shown only as host/database
+name, and never written into generated code or pushed to GitHub. Each user's link is used only for their
+own sites.
+
 ## API
 
 | Method | Endpoint | Purpose |

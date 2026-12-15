@@ -115,6 +115,10 @@ CREATE TABLE IF NOT EXISTS project_owners (
     project TEXT PRIMARY KEY, uid TEXT NOT NULL, created_at TEXT
 );
 CREATE INDEX IF NOT EXISTS project_owners_uid ON project_owners (uid);
+CREATE TABLE IF NOT EXISTS user_secrets (
+    uid TEXT NOT NULL, kind TEXT NOT NULL, value TEXT NOT NULL, updated_at TEXT,
+    PRIMARY KEY (uid, kind)
+);
 CREATE TABLE IF NOT EXISTS usage (
     uid TEXT, day TEXT, kind TEXT, count INTEGER DEFAULT 0, PRIMARY KEY (uid, day, kind)
 )
@@ -134,6 +138,22 @@ class AccountStore:
 
     def _conn(self):
         return self.db.connect()
+
+    # encrypted per-user secrets (e.g. the user's own database link)
+    def get_secret(self, uid: str, kind: str) -> Optional[str]:
+        with self._conn() as c:
+            row = c.execute("SELECT value FROM user_secrets WHERE uid = ? AND kind = ?", (uid, kind)).fetchone()
+        return row["value"] if row else None
+
+    def set_secret(self, uid: str, kind: str, value: str):
+        with self._lock, self._conn() as c:
+            c.execute("INSERT INTO user_secrets (uid, kind, value, updated_at) VALUES (?,?,?,?) "
+                      "ON CONFLICT (uid, kind) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+                      (uid, kind, value, _now()))
+
+    def delete_secret(self, uid: str, kind: str):
+        with self._lock, self._conn() as c:
+            c.execute("DELETE FROM user_secrets WHERE uid = ? AND kind = ?", (uid, kind))
 
     # users
     def touch_user(self, u: dict) -> dict:

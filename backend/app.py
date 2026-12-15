@@ -61,6 +61,7 @@ from pipeline import GenerationPipeline
 from prompt_builder import PROJECT_TYPES, safe_project_name
 from storage import create_store
 import accounts
+import user_db
 from flask import g
 
 VERSION = "2.0.0"
@@ -299,6 +300,37 @@ def create_app(engine: GeminiEngine = None, store=None) -> Flask:
         _profiles.pop(uid(), None)
         g.user = dict(g.user, **{k: rec[k] for k in ("name", "settings")})
         return jsonify(success=True, **_profile_payload())
+
+    # ------------------------------------------------------------ the user's own database (for their sites)
+    def _db_owner():
+        return uid() or "local"   # without sign-in, NovaForge is single-user
+
+    def _user_db_url(owner: str):
+        token = accts.get_secret(owner, "database_url") if owner else None
+        return user_db.decrypt(token) if token else None
+
+    @app.route("/api/me/database", methods=["GET"])
+    def my_database():
+        url = _user_db_url(_db_owner()) if user_db.available() else None
+        out = {"success": True, "available": user_db.available(), "connected": bool(url)}
+        if url:
+            out.update(user_db.describe(url))
+        return jsonify(out)
+
+    @app.route("/api/me/database", methods=["PUT", "POST"])
+    def save_my_database():
+        try:
+            url = user_db.normalize(str(body().get("url") or ""))
+            info = user_db.test(url)
+            accts.set_secret(_db_owner(), "database_url", user_db.encrypt(url))
+        except user_db.UserDbError as exc:
+            return jsonify(success=False, error=str(exc)), 400
+        return jsonify(success=True, connected=True, **user_db.describe(url), **info)
+
+    @app.route("/api/me/database", methods=["DELETE"])
+    def remove_my_database():
+        accts.delete_secret(_db_owner(), "database_url")
+        return jsonify(success=True, connected=False)
 
     # ------------------------------------------------------------ AI key settings (API key panel)
     def _local_or_token():
@@ -610,8 +642,12 @@ def create_app(engine: GeminiEngine = None, store=None) -> Flask:
                                downloadUrl=f"/api/projects/{safe}/download")
             api_key = request.headers.get("X-Render-Api-Key") or data.get("renderApiKey") or Config.RENDER_API_KEY
             client = deployer.RenderClient(api_key)
-            res = client.deploy_repo(repo.replace("/", "-"), f"https://github.com/{repo}")
-            steps.append("Render deploy started")
+            # the project owner's own database (Profile > My database) becomes the site's DATABASE_URL
+            owner = (accts.owner(safe) if accounts.enabled() else None) or _db_owner()
+            db_url = _user_db_url(owner) if user_db.available() else None
+            env = {"DATABASE_URL": db_url, "DATABASE_SCHEMA": safe.lower().replace("-", "_")} if db_url else None
+            res = client.deploy_repo(repo.replace("/", "-"), f"https://github.com/{repo}", env=env)
+            steps.append("Render deploy started" + (" (data saved in your database)" if db_url else ""))
         except deployer.DeployError as exc:
             store.log_deployment({"project": safe, "provider": "render", "status": "failed", "detail": str(exc)[:500]})
             if deployer.load_deploy_info(safe):
@@ -622,7 +658,7 @@ def create_app(engine: GeminiEngine = None, store=None) -> Flask:
         deployer.save_deploy_info(safe, {"serviceId": res["serviceId"], "deployId": res["deployId"], "url": res["url"],
                                          "dashboard": res.get("dashboard"), "repo": repo, "status": "started",
                                          "startedAt": int(time.time())})
-        return jsonify(success=True, status="started", steps=steps, service_id=res["serviceId"],
+        return jsonify(success=True, status="started", steps=steps, service_id=res["serviceId"], database=bool(db_url),
                        deploy_id=res["deployId"], service_url=res["url"], dashboard=res.get("dashboard"), repo=repo)
 
     @app.route("/api/deploy-status")
